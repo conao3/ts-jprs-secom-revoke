@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://jprs-secom-revoke.conao3.com/</loc>
+    <lastmod>2026-12-14</lastmod>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://jprs-secom-revoke.conao3.com/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://jprs-secom-revoke.conao3.com/en/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jprs-secom-revoke.conao3.com/" />
+  </url>
+  <url>
+    <loc>https://jprs-secom-revoke.conao3.com/lab/</loc>
+    <lastmod>2026-12-14</lastmod>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://jprs-secom-revoke.conao3.com/lab/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://jprs-secom-revoke.conao3.com/en/lab/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jprs-secom-revoke.conao3.com/lab/" />
+  </url>
+  <url>
+    <loc>https://jprs-secom-revoke.conao3.com/incident/</loc>
+    <lastmod>2026-12-14</lastmod>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://jprs-secom-revoke.conao3.com/incident/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://jprs-secom-revoke.conao3.com/en/incident/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jprs-secom-revoke.conao3.com/incident/" />
+  </url>
+  <url>
+    <loc>https://jprs-secom-revoke.conao3.com/en/</loc>
+    <lastmod>2026-12-14</lastmod>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://jprs-secom-revoke.conao3.com/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://jprs-secom-revoke.conao3.com/en/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jprs-secom-revoke.conao3.com/" />
+  </url>
+  <url>
+    <loc>https://jprs-secom-revoke.conao3.com/en/lab/</loc>
+    <lastmod>2026-12-14</lastmod>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://jprs-secom-revoke.conao3.com/lab/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://jprs-secom-revoke.conao3.com/en/lab/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jprs-secom-revoke.conao3.com/lab/" />
+  </url>
+  <url>
+    <loc>https://jprs-secom-revoke.conao3.com/en/incident/</loc>
+    <lastmod>2026-12-14</lastmod>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://jprs-secom-revoke.conao3.com/incident/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://jprs-secom-revoke.conao3.com/en/incident/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jprs-secom-revoke.conao3.com/incident/" />
+  </url>
+</urlset>

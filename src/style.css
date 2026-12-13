@@ -124,7 +124,7 @@ h3,
 p {
   margin: 0;
 }
-:where(button, a, input, textarea, pre, [role="tab"]):focus-visible,
+:where(button, a, input, textarea, pre):focus-visible,
 [data-focus-visible] {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -207,7 +207,7 @@ header {
   border-radius: var(--radius);
   background: var(--surface);
 }
-.lang-switch button,
+.lang-switch a,
 .segmented button {
   padding: 3px 9px;
   border-radius: 4px;
@@ -218,11 +218,11 @@ header {
 .segmented button {
   padding: 5px 12px;
 }
-.lang-switch button[data-hovered],
+.lang-switch a:hover,
 .segmented button[data-hovered] {
   color: var(--ink);
 }
-.lang-switch button[data-selected],
+.lang-switch a[aria-current="page"],
 .segmented button[data-selected] {
   background: var(--subtle);
   color: var(--ink);
@@ -252,7 +252,7 @@ main {
   overflow-x: auto;
   scrollbar-width: none;
 }
-.tab-list [role="tab"] {
+.tab-list a {
   padding: 14px 0 12px;
   border-bottom: 2px solid transparent;
   margin-bottom: -1px;
@@ -263,20 +263,15 @@ main {
   cursor: pointer;
   outline-offset: -2px;
 }
-.tab-list [role="tab"][data-hovered] {
+.tab-list a:hover {
   color: var(--ink);
 }
-.tab-list [role="tab"][data-selected] {
+.tab-list a[aria-current="page"] {
   color: var(--ink);
   border-bottom-color: var(--accent);
 }
 .tab-panel {
   padding-top: 28px;
-  outline: none;
-}
-.tab-panel[inert],
-.tab-panel[data-inert] {
-  display: none;
 }
 .intro {
   margin-bottom: 16px;
@@ -1067,7 +1062,7 @@ footer a[data-hovered] {
   .countdown-label {
     display: none;
   }
-  .lang-switch button {
+  .lang-switch a {
     padding: 3px 7px;
   }
   .intro h1,

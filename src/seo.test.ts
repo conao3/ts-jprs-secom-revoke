@@ -1,0 +1,170 @@
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+import { describe, expect, it } from "vite-plus/test"
+import { AFFECTED_ISSUING_CAS } from "./core/revocation-rules.ts"
+import { prerenderRoutes, renderRouteHtml } from "./prerender.ts"
+import { parseRoute, renderHead, ROUTES, routePath, SITE_ORIGIN, type Route } from "./seo.ts"
+
+const TEMPLATE = readFileSync(join(process.cwd(), "index.html"), "utf8")
+
+type JsonLd = { "@graph": { "@type": string }[] }
+
+function parseJsonLd(text: string): JsonLd {
+  const parsed: JsonLd = JSON.parse(text)
+  return parsed
+}
+
+type SeoTags = {
+  title: string | undefined
+  tags: string[]
+  jsonLd: JsonLd[]
+}
+
+function extractSeo(html: string): SeoTags {
+  const head = html.slice(0, html.indexOf("</head>"))
+  const tags = [...head.matchAll(/<(meta|link)\s([^>]*?)\s*\/?>/g)]
+    .map((match) => {
+      const attrs = [...(match[2] ?? "").matchAll(/([\w:-]+)="([^"]*)"/g)].map(
+        ([, key, value]) => `${key}=${value}`,
+      )
+      return `${match[1]} ${attrs.toSorted().join(" ")}`
+    })
+    .filter((tag) =>
+      /(name=(description|author|twitter:)|property=og:|rel=(canonical|alternate))/.test(tag),
+    )
+    .toSorted()
+  const jsonLd = [
+    ...head.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g),
+  ].map((match) => parseJsonLd(match[1] ?? ""))
+  return { title: /<title>([\s\S]*?)<\/title>/.exec(head)?.[1], tags, jsonLd }
+}
+
+function headValue(html: string, pattern: RegExp): string | undefined {
+  return pattern.exec(html)?.[1]
+}
+
+describe("parseRoute", () => {
+  const cases: [string, Route][] = [
+    ["/", { lang: "ja", tab: "check" }],
+    ["/lab/", { lang: "ja", tab: "lab" }],
+    ["/lab", { lang: "ja", tab: "lab" }],
+    ["/incident/", { lang: "ja", tab: "incident" }],
+    ["/incident", { lang: "ja", tab: "incident" }],
+    ["/en/", { lang: "en", tab: "check" }],
+    ["/en", { lang: "en", tab: "check" }],
+    ["/en/lab/", { lang: "en", tab: "lab" }],
+    ["/en/lab", { lang: "en", tab: "lab" }],
+    ["/en/incident/", { lang: "en", tab: "incident" }],
+    ["/en/incident", { lang: "en", tab: "incident" }],
+    ["/english", { lang: "ja", tab: "check" }],
+    ["/unknown/page", { lang: "ja", tab: "check" }],
+  ]
+  for (const [path, route] of cases) {
+    it(`maps ${path} to ${route.lang}/${route.tab}`, () => {
+      expect(parseRoute(path)).toEqual(route)
+    })
+  }
+
+  it("round-trips every route path", () => {
+    for (const route of ROUTES) {
+      expect(parseRoute(routePath(route))).toEqual(route)
+    }
+  })
+})
+
+describe("prerendered pages", () => {
+  const pages = ROUTES.map((route) => ({ route, html: renderRouteHtml(TEMPLATE, route) }))
+
+  it("keeps index.html in sync with the Japanese home metadata", () => {
+    const fromSource = extractSeo(TEMPLATE)
+    const generated = extractSeo(`${renderHead({ lang: "ja", tab: "check" })}</head>`)
+    expect(fromSource).toEqual(generated)
+  })
+
+  it("writes one file per route", () => {
+    expect(prerenderRoutes(TEMPLATE).map((page) => page.file)).toEqual([
+      "index.html",
+      "lab/index.html",
+      "incident/index.html",
+      "en/index.html",
+      "en/lab/index.html",
+      "en/incident/index.html",
+    ])
+  })
+
+  it("has unique titles, descriptions and canonical URLs", () => {
+    for (const pattern of [
+      /<title>([^<]+)<\/title>/,
+      /<meta name="description" content="([^"]+)"/,
+      /<link rel="canonical" href="([^"]+)"/,
+    ]) {
+      const values = pages.map(({ html }) => headValue(html, pattern))
+      expect(values.every(Boolean)).toBe(true)
+      expect(new Set(values).size).toBe(pages.length)
+    }
+  })
+
+  for (const { route, html } of pages) {
+    const path = routePath(route)
+    describe(path, () => {
+      const seo = extractSeo(html)
+
+      it("replaces every SEO tag exactly once", () => {
+        expect(html.match(/<title>/g)).toHaveLength(1)
+        expect(html.match(/<meta name="description"/g)).toHaveLength(1)
+        expect(html.match(/<link rel="canonical"/g)).toHaveLength(1)
+        expect(html.match(/rel="alternate"/g)).toHaveLength(3)
+        expect(html.match(/property="og:url"/g)).toHaveLength(1)
+        expect(seo.jsonLd).toHaveLength(1)
+      })
+
+      it("sets language, canonical and Open Graph URLs", () => {
+        expect(html).toContain(`<html lang="${route.lang}">`)
+        expect(html).toContain(`<link rel="canonical" href="${SITE_ORIGIN}${path}" />`)
+        expect(html).toContain(`<meta property="og:url" content="${SITE_ORIGIN}${path}" />`)
+        expect(html).toContain(
+          `<meta property="og:locale" content="${route.lang === "ja" ? "ja_JP" : "en_US"}" />`,
+        )
+        const ogName = `${route.lang === "en" ? "en-" : ""}${route.tab === "check" ? "index" : route.tab}`
+        expect(html).toContain(
+          `<meta property="og:image" content="${SITE_ORIGIN}/og/${ogName}.png" />`,
+        )
+      })
+
+      it("declares reciprocal hreflang alternates", () => {
+        const ja = `${SITE_ORIGIN}${routePath({ lang: "ja", tab: route.tab })}`
+        const en = `${SITE_ORIGIN}${routePath({ lang: "en", tab: route.tab })}`
+        expect(html).toContain(`<link rel="alternate" hreflang="ja" href="${ja}" />`)
+        expect(html).toContain(`<link rel="alternate" hreflang="en" href="${en}" />`)
+        expect(html).toContain(`<link rel="alternate" hreflang="x-default" href="${ja}" />`)
+      })
+
+      it("embeds valid JSON-LD for the page type", () => {
+        const types = (seo.jsonLd[0]?.["@graph"] ?? []).map((node) => node["@type"])
+        expect(types).toEqual(
+          route.tab === "check"
+            ? ["WebSite", "WebApplication", "Person"]
+            : ["WebPage", "BreadcrumbList"],
+        )
+      })
+
+      it("prerenders exactly one non-empty h1 and the active nav link", () => {
+        const headings = [...html.matchAll(/<h1[^>]*>([\s\S]*?)<\/h1>/g)]
+        expect(headings).toHaveLength(1)
+        expect(headings[0]?.[1]?.trim()).not.toBe("")
+        expect(html).toContain(`href="${path}" aria-current="page"`)
+        expect(html).not.toMatch(/<div id="root"><\/div>/)
+      })
+    })
+  }
+
+  it("lists all 15 affected CAs on the incident pages", () => {
+    expect(AFFECTED_ISSUING_CAS).toHaveLength(15)
+    for (const { route, html } of pages) {
+      if (route.tab !== "incident") continue
+      for (const ca of AFFECTED_ISSUING_CAS) {
+        expect(html).toContain(ca.cn)
+      }
+    }
+  })
+})

@@ -2,18 +2,6 @@ import type { VerdictReason, VerdictStatus } from "./core/revocation-rules.ts"
 
 export type Lang = "ja" | "en"
 
-export const LANG_STORAGE_KEY = "jprs-secom-revoke.lang"
-
-export function detectLang(): Lang {
-  try {
-    const stored = localStorage.getItem(LANG_STORAGE_KEY)
-    if (stored === "ja" || stored === "en") return stored
-  } catch {
-    // Storage can be blocked; fall through to the browser language.
-  }
-  return navigator.language.toLowerCase().startsWith("ja") ? "ja" : "en"
-}
-
 export type CutoffLabels = {
   tls: string
   jprs: string
@@ -30,11 +18,11 @@ export type TimelineEntry = {
 }
 
 export type Messages = {
-  documentTitle: string
   countdownLabel: string
   countdownStarted: string
   days: string
   langSwitch: string
+  pagesNav: string
   github: string
   tabs: { check: string; lab: string; incident: string }
   check: {
@@ -125,14 +113,15 @@ export type Messages = {
   }
   sources: Record<TimelineSource, string>
   footer: string
+  writeup: { label: string; href: string }
 }
 
 const ja: Messages = {
-  documentTitle: "jprs-secom-revoke — SECOM / JPRS / NII UPKI 強制失効チェッカー",
   countdownLabel: "強制失効まで",
   countdownStarted: "強制失効 開始済み",
   days: "日",
   langSwitch: "表示言語",
+  pagesNav: "ページ",
   github: "GitHub リポジトリ",
   tabs: { check: "チェック", lab: "SHA1PRNG ラボ", incident: "対象 CA と経緯" },
   check: {
@@ -283,14 +272,15 @@ const ja: Messages = {
     jprs: "JPRS",
   },
   footer: "照合データ: Bugzilla #2096366 添付の TLS.zip（SHA-256 フィンガープリント 152,917 件）",
+  writeup: { label: "解説記事", href: "https://s.conao3.com/blog/2026/a4d49c" },
 }
 
 const en: Messages = {
-  documentTitle: "jprs-secom-revoke — SECOM / JPRS / NII UPKI forced revocation checker",
   countdownLabel: "Revocation in",
   countdownStarted: "Revocation has started",
   days: "d",
   langSwitch: "Language",
+  pagesNav: "Pages",
   github: "GitHub repository",
   tabs: { check: "Checker", lab: "SHA1PRNG Lab", incident: "Affected CAs & Timeline" },
   check: {
@@ -445,6 +435,7 @@ const en: Messages = {
     jprs: "JPRS",
   },
   footer: "Match data: TLS.zip attached to Bugzilla #2096366 (152,917 SHA-256 fingerprints)",
+  writeup: { label: "Write-up", href: "https://s.conao3.com/blog/2026/97c448" },
 }
 
 export const MESSAGES: Record<Lang, Messages> = { ja, en }

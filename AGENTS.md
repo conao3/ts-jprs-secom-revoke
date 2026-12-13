@@ -25,5 +25,7 @@ pnpm run build
 - `src/core/tls-probe.ts`: Pure TypeScript TLS 1.2 ClientHello + Certificate handshake extractor over portable `TcpConnector`.
 - `src/core/sha256-index.ts`: Binary search against 16 sorted 32-byte shards generated from Bugzilla #2096366 `TLS.zip` (152,917 SHA-256 fingerprints).
 - `src/core/sha1prng.ts`: Bit-exact pure TypeScript implementation of OpenJDK `SHA1PRNG` for demonstrating time-seeded serial reproducibility.
-- `src/worker.ts`: Cloudflare Worker serving `/api/check` via `cloudflare:sockets` and static SPA assets via `env.ASSETS`.
+- `src/seo.ts`: Path routes (`/`, `/lab/`, `/incident/`, `/en/`, `/en/lab/`, `/en/incident/`), per-page titles, descriptions, canonical/hreflang, Open Graph, and JSON-LD shared by the app and the build.
+- `src/prerender.ts`: Renders each route with `react-dom/server` into the built `index.html`; `vite.config.ts` runs it in `closeBundle` and writes `dist/**/index.html`.
+- `src/worker.ts`: Cloudflare Worker serving `/api/check` via `cloudflare:sockets` and prerendered static assets via `env.ASSETS` (unknown paths return `404.html`).
 - `src/cli.ts`: Node CLI for scanning internal or private hosts locally.

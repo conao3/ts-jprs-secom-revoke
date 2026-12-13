@@ -1,16 +1,9 @@
-import { useEffect, useState } from "react"
+import { useEffect, useState, type MouseEvent, type ReactNode } from "react"
 import { ShieldCheck } from "lucide-react"
-import {
-  Link,
-  Tab,
-  TabList,
-  TabPanel,
-  Tabs,
-  ToggleButton,
-  ToggleButtonGroup,
-} from "react-aria-components"
+import { Link } from "react-aria-components"
 import { INCIDENT_REFERENCES, REVOCATION_START_UTC } from "./core/revocation-rules.ts"
-import { detectLang, LANG_STORAGE_KEY, MESSAGES, type Lang, type Messages } from "./i18n.ts"
+import { MESSAGES, type Messages } from "./i18n.ts"
+import { pageMeta, parseRoute, routePath, TAB_IDS, type Route } from "./seo.ts"
 import { Checker } from "./ui/Checker.tsx"
 import { CUTOFF_LABELS } from "./ui/format.ts"
 import { Incident } from "./ui/Incident.tsx"
@@ -18,92 +11,131 @@ import { Sha1PrngLab } from "./ui/Sha1PrngLab.tsx"
 import { GithubIcon } from "./ui/shared.tsx"
 
 const REVOCATION_MS = Date.parse(REVOCATION_START_UTC)
-const TAB_IDS = ["check", "lab", "incident"] as const
-type TabId = (typeof TAB_IDS)[number]
-
-function tabFromHash(): TabId {
-  const hash = location.hash.slice(1)
-  return TAB_IDS.find((id) => id === hash) ?? "check"
-}
 
 function pad(value: number): string {
   return String(value).padStart(2, "0")
 }
 
 function Countdown({ t }: { t: Messages }) {
-  const [now, setNow] = useState(() => Date.now())
+  const [now, setNow] = useState<number | null>(null)
   useEffect(() => {
+    setNow(Date.now())
     const timer = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(timer)
   }, [])
-  const remaining = Math.floor((REVOCATION_MS - now) / 1000)
-  if (remaining <= 0) {
+  const remaining = now === null ? null : Math.floor((REVOCATION_MS - now) / 1000)
+  if (remaining !== null && remaining <= 0) {
     return (
       <span className="countdown" data-started="true" title={CUTOFF_LABELS.revocation}>
         {t.countdownStarted}
       </span>
     )
   }
-  const days = Math.floor(remaining / 86400)
-  const hours = Math.floor((remaining % 86400) / 3600)
-  const minutes = Math.floor((remaining % 3600) / 60)
-  const seconds = remaining % 60
   return (
     <span className="countdown" role="timer" title={CUTOFF_LABELS.revocation}>
       <span className="countdown-label">{t.countdownLabel}</span>
-      <strong>
-        {days}
-        {t.days} {pad(hours)}:{pad(minutes)}:{pad(seconds)}
-      </strong>
+      {remaining === null ? (
+        <strong>{CUTOFF_LABELS.revocation}</strong>
+      ) : (
+        <strong>
+          {Math.floor(remaining / 86400)}
+          {t.days} {pad(Math.floor((remaining % 86400) / 3600))}:
+          {pad(Math.floor((remaining % 3600) / 60))}:{pad(remaining % 60)}
+        </strong>
+      )}
     </span>
   )
 }
 
-export function App() {
-  const [lang, setLang] = useState<Lang>(detectLang)
-  const [tab, setTab] = useState<TabId>(tabFromHash)
-  const t = MESSAGES[lang]
+function syncDocument(route: Route) {
+  const meta = pageMeta(route)
+  document.documentElement.lang = meta.lang
+  document.title = meta.title
+  document.querySelector('meta[name="description"]')?.setAttribute("content", meta.description)
+}
+
+type NavLinkProps = {
+  to: Route
+  current: Route
+  onNavigate: (event: MouseEvent<HTMLAnchorElement>, to: Route) => void
+  className?: string
+  children: ReactNode
+}
+
+function NavLink({ to, current, onNavigate, className, children }: NavLinkProps) {
+  const isCurrent = to.lang === current.lang && to.tab === current.tab
+  return (
+    <a
+      className={className}
+      href={routePath(to)}
+      hrefLang={to.lang === current.lang ? undefined : to.lang}
+      aria-current={isCurrent ? "page" : undefined}
+      onClick={(event) => onNavigate(event, to)}
+    >
+      {children}
+    </a>
+  )
+}
+
+const VIEWS = {
+  check: Checker,
+  lab: Sha1PrngLab,
+  incident: Incident,
+} as const
+
+export function App({ initialPath }: { initialPath: string }) {
+  const [route, setRoute] = useState<Route>(() => parseRoute(initialPath))
+  const t = MESSAGES[route.lang]
+  const View = VIEWS[route.tab]
 
   useEffect(() => {
-    document.documentElement.lang = lang
-    document.title = t.documentTitle
-  }, [lang, t])
+    syncDocument(route)
+  }, [route])
 
   useEffect(() => {
-    const onHashChange = () => setTab(tabFromHash())
-    window.addEventListener("hashchange", onHashChange)
-    return () => window.removeEventListener("hashchange", onHashChange)
+    const onPopState = () => setRoute(parseRoute(location.pathname))
+    window.addEventListener("popstate", onPopState)
+    return () => window.removeEventListener("popstate", onPopState)
   }, [])
+
+  const navigate = (event: MouseEvent<HTMLAnchorElement>, to: Route) => {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return
+    }
+    event.preventDefault()
+    const path = routePath(to)
+    if (path === location.pathname) return
+    history.pushState(null, "", path)
+    setRoute(to)
+    if (to.tab !== route.tab) window.scrollTo(0, 0)
+  }
+
+  const home: Route = { lang: route.lang, tab: "check" }
 
   return (
     <>
       <header>
         <div className="header-inner">
-          <a className="brand" href="/">
+          <NavLink className="brand" to={home} current={route} onNavigate={navigate}>
             <ShieldCheck size={20} aria-hidden="true" />
             jprs-secom-revoke
-          </a>
+          </NavLink>
           <Countdown t={t} />
-          <ToggleButtonGroup
-            className="lang-switch"
-            selectionMode="single"
-            disallowEmptySelection
-            selectedKeys={[lang]}
-            onSelectionChange={(keys) => {
-              const next = [...keys][0]
-              if (next !== "ja" && next !== "en") return
-              setLang(next)
-              try {
-                localStorage.setItem(LANG_STORAGE_KEY, next)
-              } catch {
-                // Storage can be blocked; the choice then lasts for this page view.
-              }
-            }}
-            aria-label={t.langSwitch}
-          >
-            <ToggleButton id="ja">JA</ToggleButton>
-            <ToggleButton id="en">EN</ToggleButton>
-          </ToggleButtonGroup>
+          <nav className="lang-switch" aria-label={t.langSwitch}>
+            <NavLink to={{ ...route, lang: "ja" }} current={route} onNavigate={navigate}>
+              <span lang="ja">JA</span>
+            </NavLink>
+            <NavLink to={{ ...route, lang: "en" }} current={route} onNavigate={navigate}>
+              <span lang="en">EN</span>
+            </NavLink>
+          </nav>
           <Link
             className="icon-link"
             href="https://github.com/conao3/ts-jprs-secom-revoke"
@@ -116,33 +148,22 @@ export function App() {
         </div>
       </header>
       <main>
-        <Tabs
-          className="tabs"
-          selectedKey={tab}
-          onSelectionChange={(key) => {
-            const next = TAB_IDS.find((id) => id === key) ?? "check"
-            setTab(next)
-            history.replaceState(null, "", next === "check" ? location.pathname : `#${next}`)
-          }}
-        >
-          <TabList className="tab-list" aria-label="jprs-secom-revoke">
-            <Tab id="check">{t.tabs.check}</Tab>
-            <Tab id="lab">{t.tabs.lab}</Tab>
-            <Tab id="incident">{t.tabs.incident}</Tab>
-          </TabList>
-          <TabPanel id="check" className="tab-panel" shouldForceMount>
-            <Checker t={t} />
-          </TabPanel>
-          <TabPanel id="lab" className="tab-panel">
-            <Sha1PrngLab t={t} />
-          </TabPanel>
-          <TabPanel id="incident" className="tab-panel">
-            <Incident t={t} />
-          </TabPanel>
-        </Tabs>
+        <nav className="tab-list" aria-label={t.pagesNav}>
+          {TAB_IDS.map((tab) => (
+            <NavLink key={tab} to={{ lang: route.lang, tab }} current={route} onNavigate={navigate}>
+              {t.tabs[tab]}
+            </NavLink>
+          ))}
+        </nav>
+        <div className="tab-panel">
+          <View t={t} />
+        </div>
       </main>
       <footer>
         <span>{t.footer}</span>
+        <Link href={t.writeup.href} target="_blank" rel="noopener">
+          {t.writeup.label}
+        </Link>
         <Link href={INCIDENT_REFERENCES.bugzillaMain} target="_blank" rel="noopener">
           {t.sources.main}
         </Link>

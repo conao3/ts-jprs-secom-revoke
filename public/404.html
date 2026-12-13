@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#fbfaf7" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#161514" media="(prefers-color-scheme: dark)" />
+    <title>404 Not Found — jprs-secom-revoke</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #fbfaf7;
+        --ink: #1c1b19;
+        --muted: #6f6b63;
+        --border: #e7e2d9;
+        --accent: #c96442;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #161514;
+          --ink: #ecebe7;
+          --muted: #a19d94;
+          --border: #2e2c29;
+          --accent: #e08a6c;
+        }
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        box-sizing: border-box;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          14px/1.6 "IBM Plex Sans",
+          "Hiragino Sans",
+          "Noto Sans JP",
+          system-ui,
+          sans-serif;
+      }
+      main {
+        max-width: 420px;
+      }
+      .code {
+        margin: 0 0 8px;
+        color: var(--accent);
+        font:
+          500 13px/1 ui-monospace,
+          "IBM Plex Mono",
+          monospace;
+        letter-spacing: 0.08em;
+      }
+      h1 {
+        margin: 0 0 6px;
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: -0.3px;
+      }
+      p {
+        margin: 0;
+        color: var(--muted);
+      }
+      nav {
+        display: flex;
+        gap: 16px;
+        margin-top: 20px;
+        padding-top: 16px;
+        border-top: 1px solid var(--border);
+      }
+      a {
+        color: var(--ink);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      a:hover {
+        color: var(--accent);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p class="code">404</p>
+      <h1>ページが見つかりません</h1>
+      <p lang="en">Page not found.</p>
+      <nav>
+        <a href="/">日本語トップへ</a>
+        <a href="/en/" lang="en" hreflang="en">English home</a>
+      </nav>
+    </main>
+  </body>
+</html>

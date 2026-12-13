@@ -1,14 +1,45 @@
-import { defineConfig } from "vite-plus"
+import { defineConfig, runnerImport, type Plugin } from "vite-plus"
 import react from "@vitejs/plugin-react"
 import tailwindcss from "@tailwindcss/vite"
-import { join } from "node:path"
+import { mkdir, readFile, writeFile } from "node:fs/promises"
+import { dirname, join, resolve } from "node:path"
 import { CheckRequestSchema, checkSingleTarget, runWithConcurrency } from "./src/core/checker.ts"
 import { createFsShardLoader, nodeTcpConnector } from "./src/core/node-transport.ts"
+
+function prerenderPlugin(): Plugin {
+  let root = ""
+  let outDir = ""
+  return {
+    name: "jprs-secom-revoke-prerender",
+    apply: "build",
+    configResolved(config) {
+      root = config.root
+      outDir = resolve(config.root, config.build.outDir)
+    },
+    closeBundle: {
+      order: "post",
+      sequential: true,
+      async handler() {
+        const { module } = await runnerImport<typeof import("./src/prerender.ts")>(
+          "/src/prerender.ts",
+          { root, configFile: false, mode: "production", logLevel: "error", plugins: [react()] },
+        )
+        const template = await readFile(join(outDir, "index.html"), "utf8")
+        for (const page of module.prerenderRoutes(template)) {
+          const file = join(outDir, page.file)
+          await mkdir(dirname(file), { recursive: true })
+          await writeFile(file, page.html)
+        }
+      },
+    },
+  }
+}
 
 export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    prerenderPlugin(),
     {
       name: "jprs-secom-revoke-dev-api",
       configureServer(server) {

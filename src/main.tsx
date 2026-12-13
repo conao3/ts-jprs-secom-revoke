@@ -1,14 +1,19 @@
 import "./zod-init.ts"
 import { StrictMode } from "react"
-import { createRoot } from "react-dom/client"
+import { createRoot, hydrateRoot } from "react-dom/client"
 import { App } from "./App.tsx"
 import "./style.css"
 
 const root = document.getElementById("root")
 if (root) {
-  createRoot(root).render(
+  const app = (
     <StrictMode>
-      <App />
-    </StrictMode>,
+      <App initialPath={location.pathname} />
+    </StrictMode>
   )
+  if (root.hasChildNodes()) {
+    hydrateRoot(root, app)
+  } else {
+    createRoot(root).render(app)
+  }
 }
