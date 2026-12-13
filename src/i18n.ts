@@ -115,7 +115,28 @@ export type Messages = {
   }
   sources: Record<TimelineSource, string>
   footer: string
-  writeup: { label: string; href: string }
+  byAuthor: string
+  author: {
+    writeupEyebrow: string
+    writeupTitle: string
+    writeupSummary: string
+    writeupCta: string
+    writeupHref: string
+    name: string
+    bio: string
+    linksLabel: string
+    links: {
+      blog: string
+      portfolio: string
+      tools: string
+      contributions: string
+      github: string
+      x: string
+    }
+    portfolioHref: string
+    contributionsHref: string
+  }
+  sourceLicense: string
 }
 
 const ja: Messages = {
@@ -276,7 +297,30 @@ const ja: Messages = {
     jprs: "JPRS",
   },
   footer: "照合データ: Bugzilla #2096366 添付の TLS.zip（SHA-256 フィンガープリント 152,917 件）",
-  writeup: { label: "解説記事", href: "https://s.conao3.com/blog/2026/a4d49c" },
+  byAuthor: "by conao3",
+  author: {
+    writeupEyebrow: "技術解説記事",
+    writeupTitle:
+      "JPRSとセコム証明書の強制失効をまとめて確認できるjprs-secom-revokeをTypeScriptで作った",
+    writeupSummary:
+      "openssl なしで TLS 1.2 ハンドシェイクを解析する Cloudflare Workers の実装と、OpenJDK SHA1PRNG の再現手順を詳しく解説しています。",
+    writeupCta: "記事を読む",
+    writeupHref: "https://s.conao3.com/blog/2026/a4d49c",
+    name: "山下 直哉 (conao3)",
+    bio: "バックエンドと Web 開発を中心に、OSS や開発ツールを制作しています。ほかの公開ツールや技術記事、活動実績はこちらからご覧いただけます。",
+    linksLabel: "作者の活動リンク",
+    links: {
+      blog: "ブログ (Conao3 Notes)",
+      portfolio: "ポートフォリオ",
+      tools: "公開ツール一覧",
+      contributions: "OSS 貢献",
+      github: "GitHub",
+      x: "X (@conao_3)",
+    },
+    portfolioHref: "https://s.conao3.com/ja/portfolio/",
+    contributionsHref: "https://s.conao3.com/ja/contributions/",
+  },
+  sourceLicense: "GitHub (Apache-2.0)",
 }
 
 const en: Messages = {
@@ -441,7 +485,30 @@ const en: Messages = {
     jprs: "JPRS",
   },
   footer: "Match data: TLS.zip attached to Bugzilla #2096366 (152,917 SHA-256 fingerprints)",
-  writeup: { label: "Write-up", href: "https://s.conao3.com/blog/2026/97c448" },
+  byAuthor: "by conao3",
+  author: {
+    writeupEyebrow: "Technical write-up",
+    writeupTitle:
+      "Building jprs-secom-revoke: a TypeScript batch checker and SHA1PRNG lab for the Dec 19 forced revocation",
+    writeupSummary:
+      "How the pure TypeScript TLS 1.2 handshake probe works on Cloudflare Workers without openssl, and how OpenJDK SHA1PRNG serial numbers are reproduced.",
+    writeupCta: "Read article",
+    writeupHref: "https://s.conao3.com/blog/2026/97c448",
+    name: "Naoya Yamashita (conao3)",
+    bio: "Software engineer building backend services, web apps, and open-source tools. Explore my blog, portfolio, other public tools, and OSS work below.",
+    linksLabel: "Author links",
+    links: {
+      blog: "Blog (Conao3 Notes)",
+      portfolio: "Portfolio",
+      tools: "Other tools",
+      contributions: "OSS contributions",
+      github: "GitHub",
+      x: "X (@conao_3)",
+    },
+    portfolioHref: "https://s.conao3.com/en/portfolio/",
+    contributionsHref: "https://s.conao3.com/en/contributions/",
+  },
+  sourceLicense: "GitHub (Apache-2.0)",
 }
 
 export const MESSAGES: Record<Lang, Messages> = { ja, en }

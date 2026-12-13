@@ -168,6 +168,30 @@ describe("prerendered pages", () => {
     }
   })
 
+  it("prerenders author attribution and activity links on every page", () => {
+    for (const { route, html } of pages) {
+      const label = routePath(route)
+      const writeup =
+        route.lang === "ja"
+          ? "https://s.conao3.com/blog/2026/a4d49c"
+          : "https://s.conao3.com/blog/2026/97c448"
+      for (const href of [
+        `href="https://s.conao3.com/"`,
+        `href="https://s.conao3.com/${route.lang}/portfolio/"`,
+        `href="https://s.conao3.com/sites/"`,
+        `href="https://s.conao3.com/${route.lang}/contributions/"`,
+        `href="https://github.com/conao3"`,
+        `href="https://x.com/conao_3"`,
+        `href="${writeup}"`,
+      ]) {
+        expect(html, `${label} ${href}`).toContain(href)
+      }
+      expect(html, label).toContain('class="author-card"')
+      expect(html, label).toContain('src="/icon.jpg"')
+      expect(html.match(/<h1[\s>]/g), label).toHaveLength(1)
+    }
+  })
+
   it("forbids middle dots (U+00B7, U+30FB) and em dashes (U+2014) in public copy", () => {
     const forbidden = /[\u00b7\u30fb\u2014]/
     const files = [
@@ -177,6 +201,7 @@ describe("prerendered pages", () => {
       "src/seo.ts",
       "src/i18n.ts",
       "src/ui/Sha1PrngLab.tsx",
+      "src/ui/AuthorCard.tsx",
       "src/cli.ts",
     ]
     for (const rel of files) {

@@ -7,6 +7,7 @@ import { pageMeta, parseRoute, routePath, TAB_IDS, type Route } from "./seo.ts"
 import { Checker, useCheckerState } from "./ui/Checker.tsx"
 import { CUTOFF_LABELS } from "./ui/format.ts"
 import { Incident } from "./ui/Incident.tsx"
+import { AuthorCard } from "./ui/AuthorCard.tsx"
 import { Sha1PrngLab } from "./ui/Sha1PrngLab.tsx"
 import { GithubIcon } from "./ui/shared.tsx"
 
@@ -121,10 +122,20 @@ export function App({ initialPath }: { initialPath: string }) {
     <>
       <header>
         <div className="header-inner">
-          <NavLink className="brand" to={home} current={route} onNavigate={navigate}>
-            <ShieldCheck size={20} aria-hidden="true" />
-            jprs-secom-revoke
-          </NavLink>
+          <div className="brand-group">
+            <NavLink className="brand" to={home} current={route} onNavigate={navigate}>
+              <ShieldCheck size={20} aria-hidden="true" />
+              jprs-secom-revoke
+            </NavLink>
+            <Link
+              className="brand-author"
+              href={t.author.portfolioHref}
+              target="_blank"
+              rel="noopener"
+            >
+              {t.byAuthor}
+            </Link>
+          </div>
           <Countdown t={t} />
           <nav className="lang-switch" aria-label={t.langSwitch}>
             <NavLink to={{ ...route, lang: "ja" }} current={route} onNavigate={navigate}>
@@ -158,17 +169,18 @@ export function App({ initialPath }: { initialPath: string }) {
           {route.tab === "lab" && <Sha1PrngLab t={t} />}
           {route.tab === "incident" && <Incident t={t} />}
         </div>
+        <AuthorCard t={t} />
       </main>
       <footer>
         <span>{t.footer}</span>
-        <Link href={t.writeup.href} target="_blank" rel="noopener">
-          {t.writeup.label}
-        </Link>
         <Link href={INCIDENT_REFERENCES.bugzillaMain} target="_blank" rel="noopener">
           {t.sources.main}
         </Link>
         <Link href={INCIDENT_REFERENCES.bugzillaDelayed} target="_blank" rel="noopener">
           {t.sources.delayed}
+        </Link>
+        <Link href="https://github.com/conao3/ts-jprs-secom-revoke" target="_blank" rel="noopener">
+          {t.sourceLicense}
         </Link>
       </footer>
     </>
