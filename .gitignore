@@ -1,0 +1,8 @@
+node_modules/
+dist/
+result
+.wrangler/
+.claude-dev/
+.vite-hooks/
+public/data/tls/*.bin
+public/data/tls/manifest.json

@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "jprs-secom-revoke",
+  "account_id": "31d70a83a3750c0fd66140fe200f2f29",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-13",
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"],
+  },
+  "routes": [{ "pattern": "jprs-secom-revoke.conao3.com", "custom_domain": true }],
+}

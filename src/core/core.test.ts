@@ -1,0 +1,164 @@
+import { describe, expect, it } from "vite-plus/test"
+import {
+  buildOpensslCheckCommand,
+  evaluateCertificate,
+  findAffectedCa,
+  type CertificateSummary,
+} from "./revocation-rules.ts"
+import { containsSha256InShard } from "./sha256-index.ts"
+import { generatePredictableSerialStream, longToJavaSeedBytes, sha1 } from "./sha1prng.ts"
+import { isPublicHostnameAllowed, parseSingleTarget } from "./checker.ts"
+
+function makeCert(overrides: Partial<CertificateSummary> = {}): CertificateSummary {
+  return {
+    sha256: "a".repeat(64),
+    serialNumberHex: "19F525C545E9FEB7F7863B8E9F0333D5",
+    issuerCn: "JPRS OV RSA CA 2024 G1",
+    issuerO: "Japan Registry Services Co., Ltd.",
+    issuerFull: "C=JP, O=Japan Registry Services Co., Ltd., CN=JPRS OV RSA CA 2024 G1",
+    subjectCn: "example.jp",
+    sanDnsNames: ["example.jp"],
+    notBefore: "2026-09-07T06:43:35Z",
+    notAfter: "2027-09-07T06:43:35Z",
+    signatureAlgorithm: "SHA256withRSA",
+    ocspUrls: [],
+    crlUrls: [],
+    ...overrides,
+  }
+}
+
+describe("revocation rules", () => {
+  it("matches all 13 TLS and 2 S/MIME official CAs case-insensitively", () => {
+    expect(findAffectedCa("JPRS OV RSA CA 2024 G1")?.brand).toBe("JPRS")
+    expect(findAffectedCa("secom passport for web sr 3.0 ca")?.brand).toBe("SECOM")
+    expect(findAffectedCa("NII Open Domain CA - G8 RSA")?.brand).toBe("NII UPKI")
+    expect(findAffectedCa("SECOM Passport for PublicID SMIME RSA CA 2024")?.certType).toBe("S/MIME")
+    expect(findAffectedCa("SECOM Passport for Web EV RSA CA 2024")).toBeNull()
+  })
+
+  it("flags certificates matching official TLS.zip list as affected", () => {
+    const res = evaluateCertificate({ cert: makeCert(), inOfficialList: true })
+    expect(res.status).toBe("affected")
+    expect(res.reason).toBe("official_list_match")
+    expect(res.inOfficialList).toBe(true)
+  })
+
+  it("flags affected CA issued before 2026-11-05T10:57:00Z as affected", () => {
+    const res = evaluateCertificate({
+      cert: makeCert({ notBefore: "2026-11-05T10:56:59Z" }),
+      inOfficialList: false,
+    })
+    expect(res.status).toBe("affected")
+    expect(res.reason).toBe("affected_ca_before_remediation")
+  })
+
+  it("flags JPRS certs in the 10:57Z..14:00Z conservative notice window as warning", () => {
+    const res = evaluateCertificate({
+      cert: makeCert({ notBefore: "2026-11-05T12:00:00Z" }),
+      inOfficialList: false,
+    })
+    expect(res.status).toBe("warning")
+    expect(res.reason).toBe("jprs_margin_window")
+  })
+
+  it("marks reissued certificates after cutoff as safe", () => {
+    const res = evaluateCertificate({
+      cert: makeCert({
+        issuerCn: "NII Open Domain CA - G8 RSA",
+        notBefore: "2026-11-11T15:04:48Z",
+      }),
+      inOfficialList: false,
+    })
+    expect(res.status).toBe("safe")
+    expect(res.reason).toBe("reissued_after_remediation")
+  })
+
+  it("marks unaffected CAs such as EV or Google Trust Services as safe", () => {
+    const res = evaluateCertificate({
+      cert: makeCert({
+        issuerCn: "SECOM Passport for Web EV RSA CA 2024",
+        issuerO: "SECOM Trust Systems CO.,LTD.",
+        notBefore: "2026-09-04T03:16:11Z",
+      }),
+      inOfficialList: false,
+    })
+    expect(res.status).toBe("safe")
+    expect(res.reason).toBe("unaffected_ca")
+  })
+
+  it("sanitizes openssl check command", () => {
+    const cmd = buildOpensslCheckCommand("jprs.jp", 443)
+    expect(cmd).toContain("-connect jprs.jp:443 -servername jprs.jp")
+  })
+})
+
+describe("sha256 shard binary search", () => {
+  it("finds exact 32-byte hashes in sorted shard buffer", () => {
+    const hashes = [
+      "0a29e44ed7b441b15c0f434caf43e203b59892d0661d7ca1953f8911c6e92460",
+      "0c7e7cfd79d300db7b14bc0fce0964ea6e50dd0623a758460114ef94067a90af",
+      "0fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    ]
+    const shard = new Uint8Array(hashes.length * 32)
+    hashes.forEach((hex, idx) => {
+      for (let b = 0; b < 32; b++) {
+        shard[idx * 32 + b] = Number.parseInt(hex.slice(b * 2, b * 2 + 2), 16)
+      }
+    })
+
+    expect(containsSha256InShard(shard, hashes[0]!)).toBe(true)
+    expect(containsSha256InShard(shard, hashes[1]!.toUpperCase())).toBe(true)
+    expect(containsSha256InShard(shard, hashes[2]!)).toBe(true)
+    expect(containsSha256InShard(shard, "0".repeat(64))).toBe(false)
+  })
+})
+
+describe("OpenJDK SHA1PRNG bit-exact compatibility", () => {
+  it("computes standard FIPS 180-4 SHA-1 digest", () => {
+    const digest = sha1(new TextEncoder().encode("abc"))
+    const hex = Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("")
+    expect(hex).toBe("a9993e364706816aba3e25717850c26c9cd0d89d")
+  })
+
+  it("reproduces exact OpenJDK SecureRandom.setSeed(long) SHA1PRNG 127-bit serial stream", () => {
+    const stream = generatePredictableSerialStream(longToJavaSeedBytes(1762339020000n), 5)
+    expect(stream.map((s) => s.serialHex)).toEqual([
+      "0D905E4CBA604FB44AB09C5116C70063",
+      "25F4994D89A97C29DF7D0DD4F55A9A27",
+      "7C8CBB05AA28943F1256254F98753408",
+      "7A8D16291A06A3E9978C2ABBFCB6F0F1",
+      "16C8F820FA02B373CA4D431CD7400EFB",
+    ])
+  })
+})
+
+describe("target parser and SSRF guard", () => {
+  it("parses hostnames, URLs, host:port, and SHA-256 hashes", () => {
+    expect(parseSingleTarget("https://jprs.jp/pubcert/")).toEqual({
+      kind: "host",
+      raw: "https://jprs.jp/pubcert/",
+      hostname: "jprs.jp",
+      port: 443,
+    })
+    expect(parseSingleTarget("example.jp:8443")).toEqual({
+      kind: "host",
+      raw: "example.jp:8443",
+      hostname: "example.jp",
+      port: 8443,
+    })
+    expect(
+      parseSingleTarget("0A29E44ED7B441B15C0F434CAF43E203B59892D0661D7CA1953F8911C6E92460"),
+    ).toEqual({
+      kind: "sha256",
+      raw: "0A29E44ED7B441B15C0F434CAF43E203B59892D0661D7CA1953F8911C6E92460",
+      sha256: "0a29e44ed7b441b15c0f434caf43e203b59892d0661d7ca1953f8911c6e92460",
+    })
+  })
+
+  it("blocks private and loopback hostnames for web probing", () => {
+    expect(isPublicHostnameAllowed("jprs.jp")).toBe(true)
+    expect(isPublicHostnameAllowed("localhost")).toBe(false)
+    expect(isPublicHostnameAllowed("127.0.0.1")).toBe(false)
+    expect(isPublicHostnameAllowed("internal.local")).toBe(false)
+  })
+})
