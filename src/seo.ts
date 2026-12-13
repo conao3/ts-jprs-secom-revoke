@@ -18,42 +18,42 @@ type PageCopy = { title: string; description: string; ogImageAlt: string }
 const PAGE_COPY: Record<Lang, Record<TabId, PageCopy>> = {
   ja: {
     check: {
-      title: "JPRS・セコム・NII UPKI 証明書強制失効チェッカー — jprs-secom-revoke",
+      title: "JPRS、セコム、NII UPKI 証明書強制失効チェッカー | jprs-secom-revoke",
       description:
-        "2026年12月19日開始のJPRS・セコムトラストシステムズ・NII UPKI 証明書強制失効の対象かをホスト名・PEM・SHA-256から一括判定。公式TLS.zip（152,917件）と照合でき、PEMとSHA-256はブラウザ内で完結します。",
-      ogImageAlt: "JPRS・セコム・NII UPKI 証明書強制失効チェッカー",
+        "2026年12月19日開始のJPRS、セコムトラストシステムズ、NII UPKI 証明書強制失効の対象かをホスト名、PEM、SHA-256から一括判定。公式TLS.zip（152,917件）と照合でき、PEMとSHA-256はブラウザ内で完結します。",
+      ogImageAlt: "JPRS、セコム、NII UPKI 証明書強制失効チェッカー",
     },
     lab: {
-      title: "Java SHA1PRNG シリアル番号再現ラボ — jprs-secom-revoke",
+      title: "Java SHA1PRNG シリアル番号再現ラボ | jprs-secom-revoke",
       description:
-        "SECOM・JPRS 証明書強制失効（Bugzilla #2096366）の原因となった OpenJDK SHA1PRNG の起動時刻シードによる127ビットシリアル番号列をブラウザ上で再現・検証できます。",
+        "SECOM と JPRS の証明書強制失効（Bugzilla #2096366）の原因となった OpenJDK SHA1PRNG の起動時刻シードによる127ビットシリアル番号列をブラウザ上で再現し検証できます。",
       ogImageAlt: "Java SHA1PRNG シリアル番号再現ラボ",
     },
     incident: {
-      title: "対象 CA 一覧と経緯（JPRS・セコム・NII UPKI 強制失効） — jprs-secom-revoke",
+      title: "対象 CA 一覧と経緯（JPRS、セコム、NII UPKI 強制失効） | jprs-secom-revoke",
       description:
-        "2026年12月19日強制失効の対象となる JPRS・SECOM・NII UPKI の TLS 13 CA・S/MIME 2 CA 一覧、修正完了時刻の基準、Mozilla Bugzilla #2096366・#2104473 の経緯と一次情報リンク。",
-      ogImageAlt: "対象 CA 一覧と経緯（JPRS・セコム・NII UPKI 強制失効）",
+        "2026年12月19日強制失効の対象となる JPRS、SECOM、NII UPKI の TLS 13 CA と S/MIME 2 CA の一覧、修正完了時刻の基準、Mozilla Bugzilla #2096366 と #2104473 の経緯と一次情報リンク。",
+      ogImageAlt: "対象 CA 一覧と経緯（JPRS、セコム、NII UPKI 強制失効）",
     },
   },
   en: {
     check: {
-      title: "SECOM / JPRS / NII UPKI Forced Certificate Revocation Checker — jprs-secom-revoke",
+      title: "SECOM / JPRS / NII UPKI Forced Certificate Revocation Checker | jprs-secom-revoke",
       description:
         "Batch-check hostnames, PEM certificates, and SHA-256 fingerprints against the 2026-12-19 SECOM Trust Systems, JPRS, and NII UPKI forced revocation (152,917 official TLS.zip entries). PEM and SHA-256 stay in your browser.",
       ogImageAlt: "SECOM / JPRS / NII UPKI Forced Certificate Revocation Checker",
     },
     lab: {
-      title: "OpenJDK SHA1PRNG Serial Number Lab — jprs-secom-revoke",
+      title: "OpenJDK SHA1PRNG Serial Number Lab | jprs-secom-revoke",
       description:
         "Reproduce the predictable 127-bit serial numbers from startup-time-seeded OpenJDK SHA1PRNG behind Bugzilla #2096366 directly in your browser and verify against Java.",
       ogImageAlt: "OpenJDK SHA1PRNG Serial Number Lab",
     },
     incident: {
-      title: "Affected CAs & Timeline (SECOM / JPRS / NII UPKI Revocation) — jprs-secom-revoke",
+      title: "Affected CAs & Timeline (SECOM / JPRS / NII UPKI Revocation) | jprs-secom-revoke",
       description:
         "All 13 TLS and 2 S/MIME issuing CAs from JPRS, SECOM Trust Systems, and NII UPKI affected by the 2026-12-19 forced revocation, remediation cutoffs, timeline, and Bugzilla references.",
-      ogImageAlt: "Affected CAs & Timeline — SECOM / JPRS / NII UPKI",
+      ogImageAlt: "Affected CAs & Timeline | SECOM / JPRS / NII UPKI",
     },
   },
 }

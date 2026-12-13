@@ -126,7 +126,7 @@ const ja: Messages = {
   tabs: { check: "チェック", lab: "SHA1PRNG ラボ", incident: "対象 CA と経緯" },
   check: {
     heading: "証明書が 12/19 強制失効の対象か確認する",
-    lead: "SECOM Trust Systems / JPRS / NII UPKI の対象 CA が発行した証明書かを、ホスト名・PEM・SHA-256 からまとめて判定します。",
+    lead: "SECOM Trust Systems / JPRS / NII UPKI の対象 CA が発行した証明書かを、ホスト名、PEM、SHA-256 からまとめて判定します。",
     inputLabel: "ホスト名、URL、SHA-256 フィンガープリント、PEM 証明書",
     placeholder:
       "example.jp\nhttps://www.example.ac.jp:8443/\n9F:86:D0:81:…（SHA-256 フィンガープリント）\n-----BEGIN CERTIFICATE-----",
@@ -194,7 +194,7 @@ const ja: Messages = {
     opensslTitle: "手元で確認する",
     copy: "コピー",
     error: "エラー内容",
-    none: "—",
+    none: "-",
   },
   lab: {
     heading: "起動時刻だけで決まるシリアル番号を再現する",
@@ -355,7 +355,7 @@ const en: Messages = {
     opensslTitle: "Verify it yourself",
     copy: "Copy",
     error: "Error",
-    none: "—",
+    none: "-",
   },
   lab: {
     heading: "Reproduce serial numbers that depend only on startup time",

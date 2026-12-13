@@ -167,4 +167,23 @@ describe("prerendered pages", () => {
       }
     }
   })
+
+  it("forbids middle dots (U+00B7, U+30FB) and em dashes (U+2014) in public copy", () => {
+    const forbidden = /[\u00b7\u30fb\u2014]/
+    const files = [
+      "index.html",
+      "public/404.html",
+      "public/llms.txt",
+      "src/seo.ts",
+      "src/i18n.ts",
+      "src/ui/Sha1PrngLab.tsx",
+      "src/cli.ts",
+    ]
+    for (const rel of files) {
+      expect(readFileSync(join(process.cwd(), rel), "utf8"), rel).not.toMatch(forbidden)
+    }
+    for (const { route, html } of pages) {
+      expect(html, routePath(route)).not.toMatch(forbidden)
+    }
+  })
 })

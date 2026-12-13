@@ -208,7 +208,7 @@ export function Sha1PrngLab({ t }: { t: Messages }) {
           </div>
           <p className="hint">{t.lab.explain}</p>
           <Terminal
-            title={`${t.lab.javaTitle} — Sha1PrngRepro.java`}
+            title={`${t.lab.javaTitle}: Sha1PrngRepro.java`}
             code={javaSnippet(epoch, count)}
             copyLabel={t.detail.copy}
             copiedLabel={t.check.copied}
