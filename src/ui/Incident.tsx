@@ -21,7 +21,7 @@ export function Incident({ t }: { t: Messages }) {
           <h1>{t.incident.casHeading}</h1>
           <p>{t.incident.casLead}</p>
         </div>
-        <div className="table-card table-scroll">
+        <div className="table-card table-scroll" data-scroll-x="">
           <table className="data-table ca-table">
             <thead>
               <tr>
@@ -55,7 +55,7 @@ export function Incident({ t }: { t: Messages }) {
       </section>
       <section>
         <h2>{t.incident.timelineHeading}</h2>
-        <div className="table-card table-scroll">
+        <div className="table-card table-scroll" data-scroll-x="">
           <table className="data-table timeline-table">
             <thead>
               <tr>

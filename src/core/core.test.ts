@@ -130,6 +130,17 @@ describe("OpenJDK SHA1PRNG bit-exact compatibility", () => {
       "16C8F820FA02B373CA4D431CD7400EFB",
     ])
   })
+
+  it("reproduces the OpenJDK SHA1PRNG stream seeded with the TLS remediation time", () => {
+    const stream = generatePredictableSerialStream(longToJavaSeedBytes(1793876220000n), 5)
+    expect(stream.map((s) => s.serialHex)).toEqual([
+      "11AC32A78A4CC9C0BAD1F7172835E295",
+      "39F32D65ACB642805A807B7E94FEEF0C",
+      "37E3CF639031F13D7607DBE260D0B248",
+      "3C5DAFF8DF14A00EDF508F197DC8AAD8",
+      "558E565D36261B7EB8F45C3596B76154",
+    ])
+  })
 })
 
 describe("target parser and SSRF guard", () => {

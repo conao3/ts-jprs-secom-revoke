@@ -4,7 +4,7 @@ import { Link } from "react-aria-components"
 import { INCIDENT_REFERENCES, REVOCATION_START_UTC } from "./core/revocation-rules.ts"
 import { MESSAGES, type Messages } from "./i18n.ts"
 import { pageMeta, parseRoute, routePath, TAB_IDS, type Route } from "./seo.ts"
-import { Checker } from "./ui/Checker.tsx"
+import { Checker, useCheckerState } from "./ui/Checker.tsx"
 import { CUTOFF_LABELS } from "./ui/format.ts"
 import { Incident } from "./ui/Incident.tsx"
 import { Sha1PrngLab } from "./ui/Sha1PrngLab.tsx"
@@ -77,23 +77,20 @@ function NavLink({ to, current, onNavigate, className, children }: NavLinkProps)
   )
 }
 
-const VIEWS = {
-  check: Checker,
-  lab: Sha1PrngLab,
-  incident: Incident,
-} as const
-
 export function App({ initialPath }: { initialPath: string }) {
   const [route, setRoute] = useState<Route>(() => parseRoute(initialPath))
   const t = MESSAGES[route.lang]
-  const View = VIEWS[route.tab]
+  const checker = useCheckerState()
 
   useEffect(() => {
     syncDocument(route)
   }, [route])
 
   useEffect(() => {
-    const onPopState = () => setRoute(parseRoute(location.pathname))
+    const onPopState = () => {
+      const next = parseRoute(location.pathname)
+      setRoute((prev) => (prev.lang === next.lang && prev.tab === next.tab ? prev : next))
+    }
     window.addEventListener("popstate", onPopState)
     return () => window.removeEventListener("popstate", onPopState)
   }, [])
@@ -112,7 +109,8 @@ export function App({ initialPath }: { initialPath: string }) {
     event.preventDefault()
     const path = routePath(to)
     if (path === location.pathname) return
-    history.pushState(null, "", path)
+    const search = to.tab === "lab" && route.tab === "lab" ? location.search : ""
+    history.pushState(null, "", `${path}${search}`)
     setRoute(to)
     if (to.tab !== route.tab) window.scrollTo(0, 0)
   }
@@ -156,7 +154,9 @@ export function App({ initialPath }: { initialPath: string }) {
           ))}
         </nav>
         <div className="tab-panel">
-          <View t={t} />
+          {route.tab === "check" && <Checker t={t} state={checker} />}
+          {route.tab === "lab" && <Sha1PrngLab t={t} />}
+          {route.tab === "incident" && <Incident t={t} />}
         </div>
       </main>
       <footer>

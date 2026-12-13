@@ -175,10 +175,12 @@ header {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
   margin-right: auto;
   font-size: 17px;
   font-weight: 600;
   letter-spacing: -0.3px;
+  white-space: nowrap;
 }
 .brand svg {
   color: var(--accent);
@@ -358,6 +360,35 @@ main {
 .composer-field {
   display: block;
 }
+.composer-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 8px 10px 8px 16px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--subtle) 45%, var(--surface));
+}
+.composer-label {
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.composer-helpers {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+.btn-ghost {
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+}
+.btn-ghost[data-hovered] {
+  background: var(--subtle);
+  color: var(--ink);
+}
 .composer-input {
   display: block;
   width: 100%;
@@ -490,6 +521,9 @@ main {
   flex-wrap: wrap;
   gap: 8px;
   margin-left: auto;
+}
+.action-tip {
+  display: inline-flex;
 }
 .results-card,
 .table-card {
@@ -939,8 +973,10 @@ main {
 .incident section {
   min-width: 0;
 }
-.table-scroll {
+.table-scroll[data-scroll-x] {
+  max-width: 100%;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
 }
 .data-table {
   width: 100%;
@@ -1047,23 +1083,43 @@ footer a[data-hovered] {
   .composer-actions .btn {
     flex: 1;
   }
+  .composer-head {
+    padding-left: 12px;
+  }
   .results-actions {
     margin-left: 0;
   }
 }
 @media (max-width: 480px) {
+  .header-inner {
+    gap: 6px;
+    padding-left: 12px;
+    padding-right: 8px;
+  }
   .brand {
-    font-size: 16px;
+    gap: 6px;
+    font-size: 14px;
+  }
+  .brand svg {
+    width: 16px;
+    height: 16px;
   }
   .countdown {
-    padding: 4px 7px;
-    font-size: 11px;
+    padding: 3px 6px;
+    font-size: 10.5px;
   }
   .countdown-label {
     display: none;
   }
   .lang-switch a {
-    padding: 3px 7px;
+    padding: 3px 6px;
+  }
+  .icon-link {
+    padding: 5px;
+  }
+  .composer-helpers {
+    width: 100%;
+    margin-left: -8px;
   }
   .intro h1,
   .incident h2 {
@@ -1079,10 +1135,11 @@ footer a[data-hovered] {
   .term-body {
     font-size: 11.5px;
   }
-  .ca-table :is(th, td):is(:nth-child(2), :nth-child(3)) {
-    display: none;
+  .ca-table {
+    min-width: 520px;
   }
   .ca-name {
+    min-width: 180px;
     white-space: normal;
   }
   .data-table :is(th, td) {

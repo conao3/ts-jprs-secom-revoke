@@ -197,7 +197,7 @@ export function ResultRow({
         {item.ctAffectedHits.length > 0 && (
           <div className="ct-hits">
             <h3>{t.detail.ctHits}</h3>
-            <div className="table-scroll">
+            <div className="table-scroll" data-scroll-x="">
               <table className="data-table">
                 <thead>
                   <tr>

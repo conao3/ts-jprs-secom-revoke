@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from "react"
-import { Check, Copy, Download, LoaderCircle, Zap } from "lucide-react"
+import { useMemo, useRef, useState, type RefObject } from "react"
+import { Check, Copy, Download, Eraser, LoaderCircle, ListPlus } from "lucide-react"
 import {
   Button,
   Checkbox,
@@ -30,7 +30,25 @@ function downloadCsv(results: readonly CheckResultItem[]) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export function Checker({ t }: { t: Messages }) {
+export type CheckerState = {
+  text: string
+  setText: (value: string) => void
+  includeCt: boolean
+  setIncludeCt: (value: boolean) => void
+  running: boolean
+  setRunning: (value: boolean) => void
+  run: CheckRun | null
+  setRun: (value: CheckRun | null) => void
+  emptyNotice: boolean
+  setEmptyNotice: (value: boolean) => void
+  filter: Filter
+  setFilter: (value: Filter) => void
+  expanded: ReadonlySet<number>
+  setExpanded: (value: ReadonlySet<number>) => void
+  runId: RefObject<number>
+}
+
+export function useCheckerState(): CheckerState {
   const [text, setText] = useState("")
   const [includeCt, setIncludeCt] = useState(false)
   const [running, setRunning] = useState(false)
@@ -38,8 +56,46 @@ export function Checker({ t }: { t: Messages }) {
   const [emptyNotice, setEmptyNotice] = useState(false)
   const [filter, setFilter] = useState<Filter>("all")
   const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set())
-  const [copied, copy] = useCopy()
   const runId = useRef(0)
+  return {
+    text,
+    setText,
+    includeCt,
+    setIncludeCt,
+    running,
+    setRunning,
+    run,
+    setRun,
+    emptyNotice,
+    setEmptyNotice,
+    filter,
+    setFilter,
+    expanded,
+    setExpanded,
+    runId,
+  }
+}
+
+export function Checker({ t, state }: { t: Messages; state: CheckerState }) {
+  const {
+    text,
+    setText,
+    includeCt,
+    setIncludeCt,
+    running,
+    setRunning,
+    run,
+    setRun,
+    emptyNotice,
+    setEmptyNotice,
+    filter,
+    setFilter,
+    expanded,
+    setExpanded,
+    runId,
+  } = state
+  const [copied, copy] = useCopy()
+  const inputRef = useRef<HTMLTextAreaElement>(null)
 
   const results = run?.results
   const counts = useMemo(() => {
@@ -54,6 +110,7 @@ export function Checker({ t }: { t: Messages }) {
         .filter(({ item }) => filter === "all" || item.status === filter),
     [results, filter],
   )
+  const visibleResults = visible.map(({ item }) => item)
   const opensslCommands = visible.flatMap(({ item }) =>
     item.opensslCommand ? [item.opensslCommand] : [],
   )
@@ -71,10 +128,7 @@ export function Checker({ t }: { t: Messages }) {
       if (runId.current !== id) return
       setRun(next)
       setFilter("all")
-      const firstFlagged = next.results.findIndex((item) => item.status !== "safe")
-      setExpanded(
-        new Set(next.results.length === 1 ? [0] : firstFlagged >= 0 ? [firstFlagged] : []),
-      )
+      setExpanded(new Set())
     } finally {
       if (runId.current === id) setRunning(false)
     }
@@ -95,8 +149,38 @@ export function Checker({ t }: { t: Messages }) {
             setEmptyNotice(false)
           }}
         >
-          <Label className="sr-only">{t.check.inputLabel}</Label>
+          <div className="composer-head">
+            <Label className="composer-label">{t.check.inputLabel}</Label>
+            <div className="composer-helpers">
+              <Button
+                className="btn btn-small btn-ghost"
+                isDisabled={running}
+                onPress={() => {
+                  setText(QUICK_TEST_HOSTS.join("\n"))
+                  setEmptyNotice(false)
+                  inputRef.current?.focus()
+                }}
+              >
+                <ListPlus size={13} aria-hidden="true" />
+                {t.check.insertSample}
+              </Button>
+              {text.length > 0 && (
+                <Button
+                  className="btn btn-small btn-ghost"
+                  onPress={() => {
+                    setText("")
+                    setEmptyNotice(false)
+                    inputRef.current?.focus()
+                  }}
+                >
+                  <Eraser size={13} aria-hidden="true" />
+                  {t.check.clear}
+                </Button>
+              )}
+            </div>
+          </div>
           <TextArea
+            ref={inputRef}
             className="composer-input mono"
             rows={7}
             spellCheck={false}
@@ -117,18 +201,6 @@ export function Checker({ t }: { t: Messages }) {
             {t.check.includeCt}
           </Checkbox>
           <div className="composer-actions">
-            <Button
-              className="btn"
-              isDisabled={running}
-              onPress={() => {
-                const sample = QUICK_TEST_HOSTS.join("\n")
-                setText(sample)
-                void start(sample)
-              }}
-            >
-              <Zap size={14} aria-hidden="true" />
-              {t.check.quickTest}
-            </Button>
             <Button
               className="btn btn-primary"
               isDisabled={running}
@@ -175,22 +247,36 @@ export function Checker({ t }: { t: Messages }) {
               ))}
             </ToggleButtonGroup>
             <div className="results-actions">
-              <Button className="btn btn-small" onPress={() => downloadCsv(results)}>
-                <Download size={13} aria-hidden="true" />
-                {t.check.exportCsv}
-              </Button>
-              <Button
-                className="btn btn-small"
-                isDisabled={opensslCommands.length === 0}
-                onPress={() => copy(opensslCommands.join("\n"))}
+              <span
+                className="action-tip"
+                title={visible.length === 0 ? t.check.noMatch : undefined}
               >
-                {copied ? (
-                  <Check size={13} aria-hidden="true" />
-                ) : (
-                  <Copy size={13} aria-hidden="true" />
-                )}
-                {copied ? t.check.copied : t.check.copyOpenssl}
-              </Button>
+                <Button
+                  className="btn btn-small"
+                  isDisabled={visible.length === 0}
+                  onPress={() => downloadCsv(visibleResults)}
+                >
+                  <Download size={13} aria-hidden="true" />
+                  {t.check.exportCsv}
+                </Button>
+              </span>
+              <span
+                className="action-tip"
+                title={opensslCommands.length === 0 ? t.check.noOpenssl : undefined}
+              >
+                <Button
+                  className="btn btn-small"
+                  isDisabled={opensslCommands.length === 0}
+                  onPress={() => copy(opensslCommands.join("\n"))}
+                >
+                  {copied ? (
+                    <Check size={13} aria-hidden="true" />
+                  ) : (
+                    <Copy size={13} aria-hidden="true" />
+                  )}
+                  {copied ? t.check.copied : t.check.copyOpenssl}
+                </Button>
+              </span>
             </div>
           </div>
           <div className="results-card">

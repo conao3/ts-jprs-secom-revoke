@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Check, Clock, X } from "lucide-react"
 import {
   Button,
@@ -15,11 +15,16 @@ import {
   type GeneratedSerial,
 } from "../core/sha1prng.ts"
 import type { Messages } from "../i18n.ts"
+import {
+  LAB_COUNTS,
+  LAB_DEFAULTS,
+  LAB_OFFSETS,
+  parseLabQuery,
+  PRESET_EPOCH_MS,
+  serializeLabQuery,
+  type LabQuery,
+} from "./lab-query.ts"
 import { Terminal } from "./shared.tsx"
-
-const PRESET_EPOCH_MS = 1762339020000
-const COUNTS = [5, 10, 20]
-const OFFSETS = [-1, 0, 1]
 
 function parseEpoch(text: string): number | null {
   const trimmed = text.trim()
@@ -94,9 +99,22 @@ function Stream({
 }
 
 export function Sha1PrngLab({ t }: { t: Messages }) {
-  const [epochText, setEpochText] = useState(String(PRESET_EPOCH_MS))
-  const [count, setCount] = useState(5)
-  const [offset, setOffset] = useState(0)
+  const [query, setQuery] = useState<LabQuery>(LAB_DEFAULTS)
+  const { epochText, count, offset } = query
+
+  useEffect(() => {
+    const sync = () => setQuery(parseLabQuery(location.search))
+    sync()
+    window.addEventListener("popstate", sync)
+    return () => window.removeEventListener("popstate", sync)
+  }, [])
+
+  const update = (patch: Partial<LabQuery>) => {
+    const next = { ...query, ...patch }
+    setQuery(next)
+    history.replaceState(history.state, "", `${location.pathname}${serializeLabQuery(next)}`)
+  }
+  const setEpochText = (value: string) => update({ epochText: value })
   const epoch = parseEpoch(epochText)
   const guess = epoch === null ? null : Math.max(0, epoch + offset)
   const caSerials = useMemo(
@@ -130,7 +148,7 @@ export function Sha1PrngLab({ t }: { t: Messages }) {
           <div className="field-row">
             <Input className="field-input mono" spellCheck={false} />
             <Button className="btn btn-small" onPress={() => setEpochText(String(PRESET_EPOCH_MS))}>
-              {t.lab.preset} {PRESET_EPOCH_MS}
+              {t.lab.preset}
             </Button>
             <Button className="btn btn-small" onPress={() => setEpochText(String(Date.now()))}>
               <Clock size={13} aria-hidden="true" />
@@ -151,11 +169,12 @@ export function Sha1PrngLab({ t }: { t: Messages }) {
             selectedKeys={[String(count)]}
             onSelectionChange={(keys) => {
               const next = Number([...keys][0])
-              if (COUNTS.includes(next)) setCount(next)
+              const value = LAB_COUNTS.find((id) => id === next)
+              if (value !== undefined) update({ count: value })
             }}
             aria-labelledby="lab-count"
           >
-            {COUNTS.map((value) => (
+            {LAB_COUNTS.map((value) => (
               <ToggleButton key={value} id={String(value)}>
                 {value}
               </ToggleButton>
@@ -173,11 +192,12 @@ export function Sha1PrngLab({ t }: { t: Messages }) {
             selectedKeys={[String(offset)]}
             onSelectionChange={(keys) => {
               const next = Number([...keys][0])
-              if (OFFSETS.includes(next)) setOffset(next)
+              const value = LAB_OFFSETS.find((id) => id === next)
+              if (value !== undefined) update({ offset: value })
             }}
             aria-labelledby="lab-offset"
           >
-            {OFFSETS.map((value) => (
+            {LAB_OFFSETS.map((value) => (
               <ToggleButton key={value} id={String(value)}>
                 {value === 0 ? `0 ms (${t.lab.guessExact})` : `${value > 0 ? "+" : "−"}1 ms`}
               </ToggleButton>

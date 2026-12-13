@@ -32,7 +32,8 @@ export type Messages = {
     placeholder: string
     hint: string
     includeCt: string
-    quickTest: string
+    insertSample: string
+    clear: string
     run: string
     running: string
     shortcut: string
@@ -46,6 +47,7 @@ export type Messages = {
     copyOpenssl: string
     copied: string
     noMatch: string
+    noOpenssl: string
     officialBadge: string
     officialBadgeTitle: string
     cdnEdge: string
@@ -127,12 +129,13 @@ const ja: Messages = {
   check: {
     heading: "証明書が 12/19 強制失効の対象か確認する",
     lead: "SECOM Trust Systems / JPRS / NII UPKI の対象 CA が発行した証明書かを、ホスト名、PEM、SHA-256 からまとめて判定します。",
-    inputLabel: "ホスト名、URL、SHA-256 フィンガープリント、PEM 証明書",
+    inputLabel: "確認する対象（ホスト名、URL、SHA-256、PEM）",
     placeholder:
       "example.jp\nhttps://www.example.ac.jp:8443/\n9F:86:D0:81:…（SHA-256 フィンガープリント）\n-----BEGIN CERTIFICATE-----",
     hint: "ホスト名と URL は 1 行に 1 件、最大 30 件。PEM と SHA-256 はブラウザ内で照合し、サーバーへ送信しません。",
     includeCt: "CT ログ (crt.sh) も確認する（CDN やプロキシの背後にあるオリジン証明書向け）",
-    quickTest: "実在ホストで試す",
+    insertSample: "実在ホストの例を入力",
+    clear: "クリア",
     run: "チェックする",
     running: "確認中…",
     shortcut: "Ctrl / ⌘ + Enter",
@@ -147,6 +150,7 @@ const ja: Messages = {
     copyOpenssl: "openssl コマンドをコピー",
     copied: "コピーしました",
     noMatch: "このステータスの結果はありません。",
+    noOpenssl: "コピーできる openssl コマンドがありません（ホスト名または URL の結果が対象）",
     officialBadge: "TLS.zip 一致",
     officialBadgeTitle: "Bugzilla #2096366 の公式リスト TLS.zip に SHA-256 が完全一致",
     cdnEdge: "CDN エッジ",
@@ -201,7 +205,7 @@ const ja: Messages = {
     lead: 'Bug #2096366 の原因は、OpenJDK の SecureRandom.getInstance("SHA1PRNG") に起動時刻を種として与えていたことです。種が同じなら、出力されるシリアル番号は誰が計算しても同じになります。',
     epochLabel: "CA の起動時刻（エポックミリ秒）",
     epochInvalid: "0 以上の整数（ミリ秒）を入力してください。",
-    preset: "プリセット",
+    preset: "修正時刻 (2026-11-05)",
     now: "現在時刻",
     countLabel: "シリアル番号の数",
     guessLabel: "攻撃者の推測のずれ",
@@ -286,12 +290,13 @@ const en: Messages = {
   check: {
     heading: "Check certificates against the Dec 19 forced revocation",
     lead: "Find out in one batch whether certificates were issued by the affected SECOM Trust Systems / JPRS / NII UPKI CAs, from hostnames, PEM or SHA-256.",
-    inputLabel: "Hostnames, URLs, SHA-256 fingerprints or PEM certificates",
+    inputLabel: "Targets (hostnames, URLs, SHA-256, PEM)",
     placeholder:
       "example.jp\nhttps://www.example.ac.jp:8443/\n9F:86:D0:81:… (SHA-256 fingerprint)\n-----BEGIN CERTIFICATE-----",
     hint: "One hostname or URL per line, up to 30. PEM and SHA-256 are matched in your browser and never sent to the server.",
     includeCt: "Also check CT logs (crt.sh) for origin certs behind CDN/proxy",
-    quickTest: "Try real hosts",
+    insertSample: "Insert sample hosts",
+    clear: "Clear",
     run: "Check",
     running: "Checking…",
     shortcut: "Ctrl / ⌘ + Enter",
@@ -306,6 +311,7 @@ const en: Messages = {
     copyOpenssl: "Copy openssl commands",
     copied: "Copied",
     noMatch: "No results with this status.",
+    noOpenssl: "No openssl commands available for the current results (hostnames and URLs only)",
     officialBadge: "TLS.zip match",
     officialBadgeTitle:
       "SHA-256 is an exact match in the official TLS.zip list of Bugzilla #2096366",
@@ -362,7 +368,7 @@ const en: Messages = {
     lead: 'Bug #2096366 comes down to OpenJDK\'s SecureRandom.getInstance("SHA1PRNG") being seeded with the startup time. With the same seed, anyone computes the same serial numbers.',
     epochLabel: "CA startup time (epoch milliseconds)",
     epochInvalid: "Enter a non-negative integer in milliseconds.",
-    preset: "Preset",
+    preset: "Remediation time (2026-11-05)",
     now: "Current Time",
     countLabel: "Serial count",
     guessLabel: "Attacker's guess is off by",
