@@ -12,6 +12,7 @@
     "build": "vp build",
     "test": "vp test",
     "build:index": "node scripts/build-tls-index.ts",
+    "survey:daily": "node scripts/run-daily-survey.ts",
     "cli": "node src/cli.ts"
   },
   "dependencies": {

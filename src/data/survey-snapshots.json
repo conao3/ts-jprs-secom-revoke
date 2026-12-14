@@ -1,0 +1,208 @@
+{
+  "version": 1,
+  "revocationStartUtc": "2026-12-18T15:00:00Z",
+  "ctUniqueCerts": 111281,
+  "ctOfficialListTotal": 152917,
+  "ctOfficialListMatched": 45171,
+  "snapshots": [
+    {
+      "dateJst": "2026-12-14",
+      "scannedAt": "2026-12-14T06:14:16Z",
+      "totals": {
+        "monitored": 54428,
+        "reachable": 38171,
+        "affected": 18248,
+        "warning": 1,
+        "safe": 19922,
+        "error": 16257,
+        "reissuedAfterRemediation": 3373
+      },
+      "brands": {
+        "JPRS": {
+          "affected": 5343,
+          "reissued": 1317
+        },
+        "SECOM": {
+          "affected": 5167,
+          "reissued": 288
+        },
+        "NII UPKI": {
+          "affected": 7738,
+          "reissued": 1768
+        }
+      },
+      "affectedByCa": [
+        {
+          "ca": "NII Open Domain CA - G8 RSA",
+          "count": 7221
+        },
+        {
+          "ca": "SECOM Passport for Web OV RSA CA 2024",
+          "count": 2885
+        },
+        {
+          "ca": "SECOM Passport for Web SR 3.0 CA",
+          "count": 2282
+        },
+        {
+          "ca": "JPRS OV RSA CA 2024 G1",
+          "count": 2158
+        },
+        {
+          "ca": "JPRS DV RSA CA 2024 G1",
+          "count": 1524
+        },
+        {
+          "ca": "JPRS Domain Validation Authority - G4",
+          "count": 886
+        },
+        {
+          "ca": "JPRS Organization Validation Authority - G4",
+          "count": 775
+        },
+        {
+          "ca": "NII Open Domain CA - G7 RSA",
+          "count": 444
+        },
+        {
+          "ca": "NII Open Domain CA - G7 ECC",
+          "count": 40
+        },
+        {
+          "ca": "NII Open Domain CA - G8 ECC",
+          "count": 33
+        }
+      ],
+      "forward": {
+        "tse_prime": {
+          "total": 1551,
+          "reachable": 1523,
+          "affected": 102,
+          "warning": 0,
+          "safe": 1421,
+          "error": 28
+        },
+        "tse_standard": {
+          "total": 1552,
+          "reachable": 1527,
+          "affected": 143,
+          "warning": 0,
+          "safe": 1384,
+          "error": 25
+        },
+        "tse_growth": {
+          "total": 593,
+          "reachable": 586,
+          "affected": 22,
+          "warning": 0,
+          "safe": 564,
+          "error": 7
+        },
+        "prefecture": {
+          "total": 47,
+          "reachable": 47,
+          "affected": 8,
+          "warning": 0,
+          "safe": 39,
+          "error": 0
+        },
+        "municipality": {
+          "total": 1741,
+          "reachable": 1669,
+          "affected": 185,
+          "warning": 0,
+          "safe": 1484,
+          "error": 72
+        },
+        "central_gov": {
+          "total": 239,
+          "reachable": 227,
+          "affected": 45,
+          "warning": 0,
+          "safe": 182,
+          "error": 12
+        },
+        "university": {
+          "total": 1163,
+          "reachable": 1061,
+          "affected": 263,
+          "warning": 1,
+          "safe": 797,
+          "error": 102
+        },
+        "municipality_other": {
+          "total": 751,
+          "reachable": 713,
+          "affected": 98,
+          "warning": 0,
+          "safe": 615,
+          "error": 38
+        },
+        "activetk_gov": {
+          "total": 98,
+          "reachable": 83,
+          "affected": 7,
+          "warning": 0,
+          "safe": 76,
+          "error": 15
+        },
+        "activetk_pref": {
+          "total": 2086,
+          "reachable": 1917,
+          "affected": 149,
+          "warning": 0,
+          "safe": 1768,
+          "error": 169
+        },
+        "activetk_muni": {
+          "total": 6452,
+          "reachable": 5925,
+          "affected": 435,
+          "warning": 0,
+          "safe": 5490,
+          "error": 527
+        },
+        "activetk_other": {
+          "total": 291,
+          "reachable": 262,
+          "affected": 46,
+          "warning": 0,
+          "safe": 216,
+          "error": 29
+        }
+      },
+      "listedImpact": {
+        "totalDomestic": 3696,
+        "mainAffected": 267,
+        "subOrOvOnlyAffected": 222,
+        "totalAffected": 489
+      },
+      "combined": {
+        "listed": {
+          "affectedOrgs": 487,
+          "affectedHosts": 1088
+        },
+        "group": {
+          "affectedOrgs": 131,
+          "affectedHosts": 925
+        },
+        "public_gov": {
+          "affectedOrgs": 144,
+          "affectedHosts": 1200
+        },
+        "public_local": {
+          "affectedOrgs": 860,
+          "affectedHosts": 2307
+        },
+        "public_univ": {
+          "affectedOrgs": 821,
+          "affectedHosts": 8127
+        },
+        "ov_other": {
+          "affectedOrgs": 2573,
+          "affectedHosts": 4601
+        }
+      }
+    }
+  ]
+}
