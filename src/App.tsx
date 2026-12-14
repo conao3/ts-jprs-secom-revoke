@@ -9,6 +9,7 @@ import { Footer } from "./ui/Footer.tsx"
 import { CUTOFF_LABELS } from "./ui/format.ts"
 import { Incident } from "./ui/Incident.tsx"
 import { Sha1PrngLab } from "./ui/Sha1PrngLab.tsx"
+import { Stats } from "./ui/Stats.tsx"
 import { GithubIcon } from "./ui/shared.tsx"
 
 const REVOCATION_MS = Date.parse(REVOCATION_START_UTC)
@@ -166,6 +167,7 @@ export function App({ initialPath }: { initialPath: string }) {
         </nav>
         <div className="tab-panel">
           {route.tab === "check" && <Checker t={t} state={checker} />}
+          {route.tab === "stats" && <Stats t={t} />}
           {route.tab === "lab" && <Sha1PrngLab t={t} />}
           {route.tab === "incident" && <Incident t={t} />}
         </div>

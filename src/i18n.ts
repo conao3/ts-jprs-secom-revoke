@@ -1,4 +1,5 @@
 import type { VerdictReason, VerdictStatus } from "./core/revocation-rules.ts"
+import type { CombinedCategoryKey, ForwardGroupKey } from "./core/survey.ts"
 
 export type Lang = "ja" | "en"
 
@@ -17,6 +18,95 @@ export type TimelineEntry = {
   sources: TimelineSource[]
 }
 
+export type StatsRowKey = ForwardGroupKey | "tse_total"
+
+export type StatsGroupKey = "listed" | "public" | "univ" | "external"
+
+export type StatsSourceKey =
+  | "jpx"
+  | "edinet"
+  | "wikidata"
+  | "localgovjp"
+  | "activetk"
+  | "crtsh"
+  | "tlsZip"
+
+export type StatsMessages = {
+  heading: string
+  lead: string
+  scope: (date: string) => string
+  tiles: {
+    label: string
+    affected: string
+    affectedSub: (pct: string, reachable: string) => string
+    reissued: string
+    reissuedSub: (pct: string, needing: string) => string
+    delta: string
+    deltaFirst: string
+    deltaSub: (previousDate: string) => string
+    monitored: string
+    monitoredSub: (unreachable: string) => string
+  }
+  progressHeading: string
+  progressLead: string
+  compositionCaption: string
+  compositionSummary: (
+    affected: string,
+    reissued: string,
+    unaffected: string,
+    unreachable: string,
+  ) => string
+  segments: { affected: string; reissued: string; unaffected: string; unreachable: string }
+  warningNote: (count: string) => string
+  brandCaption: string
+  brandSummary: (brand: string, reissued: string, total: string, pct: string) => string
+  brandReissued: (reissued: string, total: string) => string
+  dailyCaption: string
+  dailySummary: (date: string, affected: string, reissued: string) => string
+  deadlineLabel: string
+  dailyLegendAffected: string
+  dailyLegendReissued: string
+  dailyLegendServed: string
+  dailyNoteFirst: string
+  showTable: string
+  colDate: string
+  colAffected: string
+  colReissued: string
+  colReachable: string
+  ratesHeading: string
+  ratesLead: string
+  ratesCaption: string
+  axisLabel: string
+  groups: Record<StatsGroupKey, string>
+  rows: Record<StatsRowKey, string>
+  extendedLegend: (pct: string, affected: string, reachable: string, total: string) => string
+  extendedShort: string
+  granularity: Record<"prefecture" | "activetk_gov", (pt: string) => string>
+  whereHeading: string
+  whereLead: (hosts: string, orgs: string, perOrg: string) => string
+  colCategory: string
+  colOrgs: string
+  colHosts: string
+  colPerOrg: string
+  categories: Record<CombinedCategoryKey, string>
+  caHeading: string
+  caLead: string
+  splitCaption: string
+  splitSummary: (parts: string) => string
+  colCa: string
+  colBrand: string
+  colCount: string
+  methodHeading: string
+  methodLead: (monitored: string, ctCerts: string) => string
+  colSource: string
+  colUse: string
+  colUnit: string
+  sources: Record<StatsSourceKey, { name: string; use: string; unit: string }>
+  snapshotLink: string
+  caveatsHeading: string
+  caveats: string[]
+}
+
 export type Messages = {
   countdownLabel: string
   countdownStarted: string
@@ -24,7 +114,7 @@ export type Messages = {
   langSwitch: string
   pagesNav: string
   github: string
-  tabs: { check: string; lab: string; incident: string }
+  tabs: { check: string; stats: string; lab: string; incident: string }
   check: {
     heading: string
     lead: string
@@ -114,6 +204,7 @@ export type Messages = {
     colSource: string
     timeline: TimelineEntry[]
   }
+  stats: StatsMessages
   sources: Record<TimelineSource, string>
   byAuthor: string
   author: {
@@ -144,7 +235,7 @@ const ja: Messages = {
   langSwitch: "表示言語",
   pagesNav: "ページ",
   github: "GitHub リポジトリ",
-  tabs: { check: "チェック", lab: "SHA1PRNG ラボ", incident: "対象 CA と経緯" },
+  tabs: { check: "チェック", stats: "影響統計", lab: "SHA1PRNG ラボ", incident: "対象 CA と経緯" },
   check: {
     heading: "証明書が 12/19 強制失効の対象か確認する",
     lead: "SECOM Trust Systems / JPRS / NII UPKI の対象 CA が発行した証明書かを、ホスト名、PEM、SHA-256 からまとめて判定します。",
@@ -291,6 +382,145 @@ const ja: Messages = {
       },
     ],
   },
+  stats: {
+    heading: "強制失効の影響統計",
+    lead: "上場企業と公的機関と大学の公式サイトおよび CT ログから逆引きした公開ホストを毎日スキャンし、強制失効の対象証明書を配信中のホスト数と再発行の進み具合を集計しています。",
+    scope: (date) =>
+      `集計統計のみ公開（個別組織とホスト名は非掲載）。最終スキャン: ${date} JST（毎日 03:00 JST 自動更新）`,
+    tiles: {
+      label: "現在の状況",
+      affected: "対象証明書を配信中",
+      affectedSub: (pct, reachable) => `接続できた ${reachable} ホストの ${pct}`,
+      reissued: "再発行済み",
+      reissuedSub: (pct, needing) => `対応が必要な ${needing} ホストの ${pct}`,
+      delta: "前日からの増減",
+      deltaFirst: "初回スキャン",
+      deltaSub: (previousDate) => `${previousDate} のスキャンとの差`,
+      monitored: "監視ホスト",
+      monitoredSub: (unreachable) => `${unreachable} 件は接続不可または内部向け`,
+    },
+    progressHeading: "再発行の進み具合",
+    progressLead:
+      "監視ホスト全体の内訳と、ブランドごとの再発行率、日ごとの推移です。対応が必要なホストは、対象証明書を配信中のホストと再発行済みのホストの合計です。",
+    compositionCaption: "監視ホストの内訳",
+    compositionSummary: (affected, reissued, unaffected, unreachable) =>
+      `対象証明書を配信中 ${affected}、再発行済み ${reissued}、対象外の CA ${unaffected}、接続不可 ${unreachable}`,
+    segments: {
+      affected: "対象証明書を配信中",
+      reissued: "再発行済み",
+      unaffected: "対象外の CA",
+      unreachable: "接続不可",
+    },
+    warningNote: (count) => `要確認（発行時刻の判定境界）の ${count} ホストは図から除いています。`,
+    brandCaption: "ブランド別の再発行率",
+    brandSummary: (brand, reissued, total, pct) =>
+      `${brand}: ${total} ホスト中 ${reissued} ホストが再発行済み（${pct}）`,
+    brandReissued: (reissued, total) => `再発行 ${reissued} / ${total}`,
+    dailyCaption: "日ごとの推移",
+    dailySummary: (date, affected, reissued) =>
+      `${date} 時点で対象証明書を配信中 ${affected} ホスト、再発行済み ${reissued} ホスト`,
+    deadlineLabel: "12/19 00:00 JST 強制失効",
+    dailyLegendAffected: "対象証明書を配信中",
+    dailyLegendReissued: "再発行済み",
+    dailyLegendServed: "失効後も配信中",
+    dailyNoteFirst:
+      "初回スキャンの結果です。毎日 03:00 JST に再スキャンし、列が 1 本ずつ増えていきます。",
+    showTable: "表で見る",
+    colDate: "日付 (JST)",
+    colAffected: "配信中",
+    colReissued: "再発行済み",
+    colReachable: "接続可",
+    ratesHeading: "母集団ごとの影響率",
+    ratesLead:
+      "母集団ごとに、接続できた公式サイトのうち対象証明書を配信している割合です。数える単位はグループごとに異なります。",
+    ratesCaption: "影響率（接続できた件数に対する割合）",
+    axisLabel: "影響率",
+    groups: {
+      listed: "上場企業（社）",
+      public: "公的機関（組織）",
+      univ: "大学と研究機関（組織）",
+      external: "外部の行政ドメイン一覧（ドメイン、dcc.activetk.jp）",
+    },
+    rows: {
+      tse_prime: "プライム",
+      tse_standard: "スタンダード",
+      tse_growth: "グロース",
+      tse_total: "東証 国内上場 合計",
+      central_gov: "中央省庁と関係機関",
+      prefecture: "都道府県",
+      municipality_other: "その他の .lg.jp 団体",
+      municipality: "市区町村",
+      university: "大学と研究機関",
+      activetk_other: "広域連合など",
+      activetk_gov: "中央省庁",
+      activetk_pref: "都道府県",
+      activetk_muni: "市区町村",
+    },
+    extendedLegend: (pct, affected, reachable, total) =>
+      `白丸はサブドメインと OV ドメインを含めた場合: ${pct}（${affected} / ${reachable} 社、国内上場 ${total} 社中 ${affected} 社）`,
+    extendedShort: "サブドメインと OV ドメインを含む",
+    granularity: {
+      prefecture: (pt) => `1 道府県 = ${pt} pt`,
+      activetk_gov: (pt) => `1 ドメイン = ${pt} pt`,
+    },
+    whereHeading: "影響ホストの分布",
+    whereLead: (hosts, orgs, perOrg) =>
+      `影響ホストが最も集中しているのは大学と研究機関で、${orgs} 組織に ${hosts} ホスト（1 組織あたり約 ${perOrg}）あります。`,
+    colCategory: "区分",
+    colOrgs: "影響組織",
+    colHosts: "影響ホスト",
+    colPerOrg: "1 組織あたり",
+    categories: {
+      public_univ: "大学と研究機関",
+      ov_other: "その他の組織（OV 証明書）",
+      public_local: "地方公共団体",
+      public_gov: "中央省庁と関係機関",
+      listed: "上場企業",
+      group: "上場企業のグループ会社",
+    },
+    caHeading: "発行 CA 別",
+    caLead: "対象証明書を配信中のホストを、証明書を発行した CA ごとに数えています。",
+    splitCaption: "ブランド別の内訳",
+    splitSummary: (parts) => `対象証明書を配信中のホストのブランド別内訳: ${parts}`,
+    colCa: "発行 CA (CN)",
+    colBrand: "ブランド",
+    colCount: "配信中ホスト",
+    methodHeading: "調査方法と注意点",
+    methodLead: (monitored, ctCerts) =>
+      `CT ログで対象 CA が発行した ${ctCerts} 件の証明書からホスト名を集め、母集団リストと突き合わせた ${monitored} ホストに 443 番ポートで TLS 接続して、配信中の証明書を判定しています。`,
+    colSource: "データ源",
+    colUse: "用途",
+    colUnit: "数える単位",
+    sources: {
+      jpx: { name: "JPX 上場会社一覧", use: "東証の市場区分と上場企業の母集団", unit: "社" },
+      edinet: { name: "EDINET", use: "上場企業の法人番号と英字社名の照合", unit: "社" },
+      wikidata: {
+        name: "Wikidata",
+        use: "上場企業と子会社、省庁、大学の公式サイト URL",
+        unit: "組織",
+      },
+      localgovjp: {
+        name: "code4fukui/localgovjp",
+        use: "都道府県と市区町村の公式サイト",
+        unit: "組織",
+      },
+      activetk: { name: "dcc.activetk.jp", use: "外部の行政ドメイン一覧", unit: "ドメイン" },
+      crtsh: { name: "crt.sh", use: "対象 CA が発行した証明書の CT ログ逆引き", unit: "ホスト" },
+      tlsZip: {
+        name: "Mozilla Bugzilla #2096366 TLS.zip",
+        use: "公式の対象証明書リストとの照合",
+        unit: "証明書",
+      },
+    },
+    snapshotLink: "集計データ (survey-snapshots.json)",
+    caveatsHeading: "注意点",
+    caveats: [
+      "監視ホスト全体には CT ログ逆引き由来のホストが多く含まれるため、総数に対する割合は日本のサイト全体での割合ではありません。",
+      "CDN の背後にあるオリジンサーバーの証明書は、エッジへの接続では見えません。",
+      "非公開のホストや 443 番以外のポートは接続できず、接続不可に数えています。",
+      "個別の組織名とホスト名は意図的に掲載していません。",
+    ],
+  },
   sources: {
     main: "Bug #2096366",
     tlsZip: "TLS.zip",
@@ -330,7 +560,12 @@ const en: Messages = {
   langSwitch: "Language",
   pagesNav: "Pages",
   github: "GitHub repository",
-  tabs: { check: "Checker", lab: "SHA1PRNG Lab", incident: "Affected CAs & Timeline" },
+  tabs: {
+    check: "Checker",
+    stats: "Impact Stats",
+    lab: "SHA1PRNG Lab",
+    incident: "Affected CAs & Timeline",
+  },
   check: {
     heading: "Check certificates against the Dec 19 forced revocation",
     lead: "Find out in one batch whether certificates were issued by the affected SECOM Trust Systems / JPRS / NII UPKI CAs, from hostnames, PEM or SHA-256.",
@@ -479,6 +714,162 @@ const en: Messages = {
         event: "Forced revocation starts at 00:00 JST",
         sources: ["delayed"],
       },
+    ],
+  },
+  stats: {
+    heading: "Forced revocation impact statistics",
+    lead: "A daily scan of official sites for listed companies, public agencies, and universities plus public hosts discovered via CT logs, counting hosts that still serve affected certificates and tracking reissuance progress.",
+    scope: (date) =>
+      `Aggregated statistics only (no individual organizations or hostnames). Last scan: ${date} JST (updated daily at 03:00 JST)`,
+    tiles: {
+      label: "Current status",
+      affected: "Still affected",
+      affectedSub: (pct, reachable) => `${pct} of ${reachable} reachable hosts`,
+      reissued: "Reissued",
+      reissuedSub: (pct, needing) => `${pct} of ${needing} hosts needing action`,
+      delta: "Change since yesterday",
+      deltaFirst: "First scan",
+      deltaSub: (previousDate) => `vs scan on ${previousDate}`,
+      monitored: "Monitored hosts",
+      monitoredSub: (unreachable) => `${unreachable} unreachable or internal`,
+    },
+    progressHeading: "Remediation progress",
+    progressLead:
+      "Composition of all monitored hosts, reissuance by brand, and the daily trend. Hosts needing action are those still affected plus those already reissued.",
+    compositionCaption: "Monitored hosts by status",
+    compositionSummary: (affected, reissued, unaffected, unreachable) =>
+      `Still affected ${affected}, reissued ${reissued}, unaffected CA ${unaffected}, unreachable ${unreachable}`,
+    segments: {
+      affected: "Still affected",
+      reissued: "Reissued",
+      unaffected: "Unaffected CA",
+      unreachable: "Unreachable",
+    },
+    warningNote: (count) =>
+      `${count} warning host (issued near the cutoff) is left out of the chart.`,
+    brandCaption: "Reissuance by brand",
+    brandSummary: (brand, reissued, total, pct) =>
+      `${brand}: ${reissued} of ${total} hosts reissued (${pct})`,
+    brandReissued: (reissued, total) => `reissued ${reissued} / ${total}`,
+    dailyCaption: "Daily trend",
+    dailySummary: (date, affected, reissued) =>
+      `As of ${date}: ${affected} hosts still affected, ${reissued} hosts reissued`,
+    deadlineLabel: "12-19 00:00 JST revocation",
+    dailyLegendAffected: "Still affected",
+    dailyLegendReissued: "Reissued",
+    dailyLegendServed: "Revoked but still served",
+    dailyNoteFirst:
+      "This is the first scan. Hosts are rescanned daily at 03:00 JST and one column is added each day.",
+    showTable: "Show as table",
+    colDate: "Date (JST)",
+    colAffected: "Affected",
+    colReissued: "Reissued",
+    colReachable: "Reachable",
+    ratesHeading: "Rates by population",
+    ratesLead:
+      "Share of reachable official sites in each population that serve an affected certificate. The counting unit differs by group.",
+    ratesCaption: "Affected rate (share of reachable entries)",
+    axisLabel: "Affected rate",
+    groups: {
+      listed: "Listed companies (companies)",
+      public: "Public sector (organizations)",
+      univ: "Universities and research (organizations)",
+      external: "External administrative domains (domains, dcc.activetk.jp)",
+    },
+    rows: {
+      tse_prime: "Prime",
+      tse_standard: "Standard",
+      tse_growth: "Growth",
+      tse_total: "TSE domestic total",
+      central_gov: "Central gov and agencies",
+      prefecture: "Prefectures",
+      municipality_other: "Other .lg.jp orgs",
+      municipality: "Municipalities",
+      university: "Universities and research institutes",
+      activetk_other: "Wide-area unions and others",
+      activetk_gov: "Central agencies",
+      activetk_pref: "Prefectures",
+      activetk_muni: "Municipalities",
+    },
+    extendedLegend: (pct, affected, reachable, total) =>
+      `Hollow dot includes subdomains and OV domains: ${pct} (${affected} / ${reachable} companies, ${affected} of ${total} domestic listed companies)`,
+    extendedShort: "including subdomains and OV domains",
+    granularity: {
+      prefecture: (pt) => `1 prefecture = ${pt} pt`,
+      activetk_gov: (pt) => `1 domain = ${pt} pt`,
+    },
+    whereHeading: "Where affected hosts are",
+    whereLead: (hosts, orgs, perOrg) =>
+      `Universities and research hold the largest concentration: ${hosts} hosts across ${orgs} organizations (about ${perOrg} per organization).`,
+    colCategory: "Category",
+    colOrgs: "Affected organizations",
+    colHosts: "Affected hosts",
+    colPerOrg: "Hosts per organization",
+    categories: {
+      public_univ: "Universities and research",
+      ov_other: "Other organizations (OV certificates)",
+      public_local: "Local governments",
+      public_gov: "Central government and agencies",
+      listed: "Listed companies",
+      group: "Group companies of listed firms",
+    },
+    caHeading: "By issuing CA",
+    caLead: "Hosts still serving an affected certificate, counted by the CA that issued it.",
+    splitCaption: "Share by brand",
+    splitSummary: (parts) => `Still affected hosts by brand: ${parts}`,
+    colCa: "Issuing CA (CN)",
+    colBrand: "Brand",
+    colCount: "Affected hosts",
+    methodHeading: "Method and caveats",
+    methodLead: (monitored, ctCerts) =>
+      `Hostnames are collected from ${ctCerts} certificates issued by the affected CAs in CT logs and matched against the population lists. The resulting ${monitored} hosts are probed over TLS on port 443 to classify the certificate they serve.`,
+    colSource: "Source",
+    colUse: "Used for",
+    colUnit: "Counting unit",
+    sources: {
+      jpx: {
+        name: "JPX listed companies",
+        use: "TSE market segments and listed company population",
+        unit: "companies",
+      },
+      edinet: {
+        name: "EDINET",
+        use: "Corporate numbers and English names of listed companies",
+        unit: "companies",
+      },
+      wikidata: {
+        name: "Wikidata",
+        use: "Official URLs for listed firms, subsidiaries, agencies, and universities",
+        unit: "organizations",
+      },
+      localgovjp: {
+        name: "code4fukui/localgovjp",
+        use: "Prefecture and municipality websites",
+        unit: "organizations",
+      },
+      activetk: {
+        name: "dcc.activetk.jp",
+        use: "External administrative domain list",
+        unit: "domains",
+      },
+      crtsh: {
+        name: "crt.sh",
+        use: "CT log reverse lookup of certificates from affected CAs",
+        unit: "hosts",
+      },
+      tlsZip: {
+        name: "Mozilla Bugzilla #2096366 TLS.zip",
+        use: "Match against the official affected list",
+        unit: "certificates",
+      },
+    },
+    snapshotLink: "Aggregated data (survey-snapshots.json)",
+    caveatsHeading: "Caveats",
+    caveats: [
+      "The full monitored set includes many CT reverse-lookup hosts, so overall shares are not prevalence across all Japanese sites.",
+      "Origin certificates behind a CDN are not visible from an edge probe.",
+      "Private hosts and ports other than 443 cannot be reached and are counted as unreachable.",
+      "Individual organizations and hostnames are intentionally omitted.",
     ],
   },
   sources: {
