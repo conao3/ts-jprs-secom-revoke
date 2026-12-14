@@ -44,19 +44,14 @@ export type StatsMessages = {
     delta: string
     deltaFirst: string
     deltaSub: (previousDate: string) => string
-    monitored: string
-    monitoredSub: (unreachable: string) => string
+    activeQueue: string
+    activeQueueSub: (resolved: string, baseline: string) => string
   }
   progressHeading: string
   progressLead: string
   compositionCaption: string
-  compositionSummary: (
-    affected: string,
-    reissued: string,
-    unaffected: string,
-    unreachable: string,
-  ) => string
-  segments: { affected: string; reissued: string; unaffected: string; unreachable: string }
+  compositionSummary: (affected: string, reissued: string, unaffected: string) => string
+  segments: { affected: string; reissued: string; unaffected: string }
   warningNote: (count: string) => string
   brandCaption: string
   brandSummary: (brand: string, reissued: string, total: string, pct: string) => string
@@ -72,7 +67,7 @@ export type StatsMessages = {
   colDate: string
   colAffected: string
   colReissued: string
-  colReachable: string
+  colQueue: string
   ratesHeading: string
   ratesLead: string
   ratesCaption: string
@@ -396,20 +391,20 @@ const ja: Messages = {
       delta: "前日からの増減",
       deltaFirst: "初回スキャン",
       deltaSub: (previousDate) => `${previousDate} のスキャンとの差`,
-      monitored: "監視ホスト",
-      monitoredSub: (unreachable) => `${unreachable} 件は接続不可または内部向け`,
+      activeQueue: "次回スキャン対象",
+      activeQueueSub: (resolved, baseline) =>
+        `公開 ${baseline} 中 ${resolved} 件は確認済みのため除外`,
     },
     progressHeading: "再発行の進み具合",
     progressLead:
-      "監視ホスト全体の内訳と、ブランドごとの再発行率、日ごとの推移です。対応が必要なホストは、対象証明書を配信中のホストと再発行済みのホストの合計です。",
-    compositionCaption: "監視ホストの内訳",
-    compositionSummary: (affected, reissued, unaffected, unreachable) =>
-      `対象証明書を配信中 ${affected}、再発行済み ${reissued}、対象外の CA ${unaffected}、接続不可 ${unreachable}`,
+      "初回スキャンで接続できた公開ホスト全体の内訳と、ブランドごとの対応率、日ごとの推移です。対象外または再発行済みと確認できたホストは翌日以降の再スキャン対象から外し、残りの対象ホストを毎日追跡します。",
+    compositionCaption: "公開ホストの内訳",
+    compositionSummary: (affected, reissued, unaffected) =>
+      `対象証明書を配信中 ${affected}、再発行と移行済み ${reissued}、初回から対象外の CA ${unaffected}`,
     segments: {
       affected: "対象証明書を配信中",
-      reissued: "再発行済み",
-      unaffected: "対象外の CA",
-      unreachable: "接続不可",
+      reissued: "再発行と移行済み",
+      unaffected: "初回から対象外の CA",
     },
     warningNote: (count) => `要確認（発行時刻の判定境界）の ${count} ホストは図から除いています。`,
     brandCaption: "ブランド別の再発行率",
@@ -428,8 +423,8 @@ const ja: Messages = {
     showTable: "表で見る",
     colDate: "日付 (JST)",
     colAffected: "配信中",
-    colReissued: "再発行済み",
-    colReachable: "接続可",
+    colReissued: "対応済み",
+    colQueue: "次回スキャン対象",
     ratesHeading: "母集団ごとの影響率",
     ratesLead:
       "母集団ごとに、接続できた公式サイトのうち対象証明書を配信している割合です。数える単位はグループごとに異なります。",
@@ -515,9 +510,10 @@ const ja: Messages = {
     snapshotLink: "集計データ (survey-snapshots.json)",
     caveatsHeading: "注意点",
     caveats: [
-      "監視ホスト全体には CT ログ逆引き由来のホストが多く含まれるため、総数に対する割合は日本のサイト全体での割合ではありません。",
+      "初回スキャンで 443 番ポートへ接続できた公開ホストのみを集計対象とし、接続できなかったホストは除外しています。",
+      "一度対象外または再発行済みと確認できたホストは翌日以降の再スキャン対象から外し、残りの対象ホストを毎日減らしながら追跡します。",
+      "対象には CT ログ逆引き由来のホストが多く含まれるため、総数に対する割合は日本のサイト全体での割合ではありません。",
       "CDN の背後にあるオリジンサーバーの証明書は、エッジへの接続では見えません。",
-      "非公開のホストや 443 番以外のポートは接続できず、接続不可に数えています。",
       "個別の組織名とホスト名は意図的に掲載していません。",
     ],
   },
@@ -730,20 +726,20 @@ const en: Messages = {
       delta: "Change since yesterday",
       deltaFirst: "First scan",
       deltaSub: (previousDate) => `vs scan on ${previousDate}`,
-      monitored: "Monitored hosts",
-      monitoredSub: (unreachable) => `${unreachable} unreachable or internal`,
+      activeQueue: "Next scan queue",
+      activeQueueSub: (resolved, baseline) =>
+        `${resolved} of ${baseline} public hosts resolved and excluded`,
     },
     progressHeading: "Remediation progress",
     progressLead:
-      "Composition of all monitored hosts, reissuance by brand, and the daily trend. Hosts needing action are those still affected plus those already reissued.",
-    compositionCaption: "Monitored hosts by status",
-    compositionSummary: (affected, reissued, unaffected, unreachable) =>
-      `Still affected ${affected}, reissued ${reissued}, unaffected CA ${unaffected}, unreachable ${unreachable}`,
+      "Breakdown of reachable public hosts from the baseline scan, brand remediation rates, and the daily trend. Hosts confirmed safe or reissued are removed from subsequent scans so the remaining queue shrinks each day.",
+    compositionCaption: "Public hosts by status",
+    compositionSummary: (affected, reissued, unaffected) =>
+      `Still affected ${affected}, reissued or migrated ${reissued}, initially unaffected CA ${unaffected}`,
     segments: {
       affected: "Still affected",
-      reissued: "Reissued",
-      unaffected: "Unaffected CA",
-      unreachable: "Unreachable",
+      reissued: "Reissued or migrated",
+      unaffected: "Initially unaffected CA",
     },
     warningNote: (count) =>
       `${count} warning host (issued near the cutoff) is left out of the chart.`,
@@ -763,8 +759,8 @@ const en: Messages = {
     showTable: "Show as table",
     colDate: "Date (JST)",
     colAffected: "Affected",
-    colReissued: "Reissued",
-    colReachable: "Reachable",
+    colReissued: "Resolved",
+    colQueue: "Next scan",
     ratesHeading: "Rates by population",
     ratesLead:
       "Share of reachable official sites in each population that serve an affected certificate. The counting unit differs by group.",
@@ -866,9 +862,10 @@ const en: Messages = {
     snapshotLink: "Aggregated data (survey-snapshots.json)",
     caveatsHeading: "Caveats",
     caveats: [
-      "The full monitored set includes many CT reverse-lookup hosts, so overall shares are not prevalence across all Japanese sites.",
+      "Only public hosts reachable on port 443 during the baseline scan are included; unreachable hosts are excluded.",
+      "Once a host is confirmed safe or reissued, it is removed from future daily scans so the active queue shrinks monotonically.",
+      "The baseline includes many CT reverse-lookup hosts, so overall shares are not prevalence across all Japanese sites.",
       "Origin certificates behind a CDN are not visible from an edge probe.",
-      "Private hosts and ports other than 443 cannot be reached and are counted as unreachable.",
       "Individual organizations and hostnames are intentionally omitted.",
     ],
   },

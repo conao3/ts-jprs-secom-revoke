@@ -4,7 +4,7 @@ import { Resolver } from "node:dns/promises"
 import { dirname, join, resolve } from "node:path"
 import tls from "node:tls"
 import { fileURLToPath } from "node:url"
-import { gunzipSync } from "node:zlib"
+import { gunzipSync, gzipSync } from "node:zlib"
 import { runWithConcurrency } from "../src/core/checker.ts"
 import { createFsShardLoader } from "../src/core/node-transport.ts"
 import { evaluateCertificate, type AffectedBrand } from "../src/core/revocation-rules.ts"
@@ -12,9 +12,7 @@ import { lookupSha256InOfficialList, type ShardLoader } from "../src/core/sha256
 import type {
   BrandKey,
   CombinedCategoryKey,
-  CombinedCategoryStats,
   ForwardGroupKey,
-  ForwardGroupStats,
   SurveyDataset,
   SurveySnapshot,
 } from "../src/core/survey.ts"
@@ -25,6 +23,20 @@ const ROSTER_PATH = join(ROOT_DIR, "data", "survey-roster.json.gz")
 const SNAPSHOTS_PATH = join(ROOT_DIR, "src", "data", "survey-snapshots.json")
 const SHARD_DIR = join(ROOT_DIR, "public", "data", "tls")
 
+// hostState codes: 0 = active (scan daily), 1 = reissued/resolved (skip), 2 = unaffected CA (skip)
+// hostBrand codes: 0 = none, 1 = JPRS, 2 = SECOM, 3 = NII UPKI
+const CODE_TO_BRAND: Record<number, BrandKey | null> = {
+  0: null,
+  1: "JPRS",
+  2: "SECOM",
+  3: "NII UPKI",
+}
+const BRAND_TO_CODE: Record<BrandKey, number> = {
+  JPRS: 1,
+  SECOM: 2,
+  "NII UPKI": 3,
+}
+
 type Roster = {
   version: number
   generatedAt: string
@@ -32,6 +44,8 @@ type Roster = {
   ctOfficialListMatched: number
   categories: CombinedCategoryKey[]
   hosts: string[]
+  hostState: number[]
+  hostBrand: number[]
   hostCat: number[]
   hostOrg: number[]
   forwardGroups: Record<ForwardGroupKey, number[][]>
@@ -45,6 +59,14 @@ type ProbeOutcome = {
   issuerCn: string | null
 }
 
+type JsonlRecord = {
+  input: string
+  status: ProbeOutcome["status"]
+  reason: string
+  matchedBrand: AffectedBrand | null
+  cert: { issuerCn: string } | null
+}
+
 const resolver = new Resolver({ timeout: 3500, tries: 2 })
 
 function parseArgs(argv: string[]) {
@@ -52,14 +74,16 @@ function parseArgs(argv: string[]) {
   let timeoutMs = 4000
   let fromJsonlDir = ""
   let dateJstOverride = ""
+  let updateRoster = true
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!
     if (a === "--concurrency") concurrency = Number(argv[++i]!)
     else if (a === "--timeout") timeoutMs = Number(argv[++i]!)
     else if (a === "--from-jsonl-dir") fromJsonlDir = resolve(argv[++i]!)
     else if (a === "--date-jst") dateJstOverride = argv[++i]!
+    else if (a === "--no-update-roster") updateRoster = false
   }
-  return { concurrency, timeoutMs, fromJsonlDir, dateJstOverride }
+  return { concurrency, timeoutMs, fromJsonlDir, dateJstOverride, updateRoster }
 }
 
 function currentDateJst(now: Date): string {
@@ -149,7 +173,24 @@ async function probeHost(
   }
 }
 
-function loadOutcomesFromJsonlDir(dir: string, hosts: readonly string[]): ProbeOutcome[] {
+function frozenOutcome(state: number, brandCode: number): ProbeOutcome {
+  if (state === 1) {
+    return {
+      status: "safe",
+      reason: "reissued_after_remediation",
+      matchedBrand: CODE_TO_BRAND[brandCode] ?? null,
+      issuerCn: null,
+    }
+  }
+  return {
+    status: "safe",
+    reason: "unaffected_ca",
+    matchedBrand: null,
+    issuerCn: null,
+  }
+}
+
+function loadJsonlMap(dir: string): Map<string, ProbeOutcome> {
   const map = new Map<string, ProbeOutcome>()
   const files = [
     "forward_all_scan.jsonl",
@@ -163,13 +204,7 @@ function loadOutcomesFromJsonlDir(dir: string, hosts: readonly string[]): ProbeO
     if (!existsSync(fp)) continue
     for (const line of readFileSync(fp, "utf8").split(/\r?\n/)) {
       if (!line.trim()) continue
-      const o: {
-        input: string
-        status: ProbeOutcome["status"]
-        reason: string
-        matchedBrand: AffectedBrand | null
-        cert: { issuerCn: string } | null
-      } = JSON.parse(line)
+      const o: JsonlRecord = JSON.parse(line)
       const key = o.input.toLowerCase()
       const existing = map.get(key)
       if (!existing || (existing.status === "error" && o.status !== "error")) {
@@ -182,15 +217,7 @@ function loadOutcomesFromJsonlDir(dir: string, hosts: readonly string[]): ProbeO
       }
     }
   }
-  return hosts.map(
-    (h) =>
-      map.get(h) ?? {
-        status: "error",
-        reason: "probe_error",
-        matchedBrand: null,
-        issuerCn: null,
-      },
-  )
+  return map
 }
 
 function aggregateSnapshot(
@@ -223,8 +250,15 @@ function aggregateSnapshot(
     ov_other: new Set(),
   }
 
+  let activeQueue = 0
+  let resolvedSkipped = 0
+
   for (let i = 0; i < outcomes.length; i++) {
     const out = outcomes[i]!
+    const state = roster.hostState[i]!
+    if (state === 0) activeQueue += 1
+    else resolvedSkipped += 1
+
     statusCounts[out.status] += 1
     if (out.status === "affected") {
       if (out.matchedBrand && out.matchedBrand in brands) {
@@ -257,7 +291,7 @@ function aggregateSnapshot(
     return "error"
   }
 
-  const forwardGroup = (key: ForwardGroupKey): ForwardGroupStats => {
+  const summarizeGroup = (key: ForwardGroupKey) => {
     const entities = roster.forwardGroups[key]
     const c = { affected: 0, warning: 0, safe: 0, error: 0 }
     for (const idxs of entities) {
@@ -272,19 +306,20 @@ function aggregateSnapshot(
       error: c.error,
     }
   }
+
   const forward: SurveySnapshot["forward"] = {
-    tse_prime: forwardGroup("tse_prime"),
-    tse_standard: forwardGroup("tse_standard"),
-    tse_growth: forwardGroup("tse_growth"),
-    prefecture: forwardGroup("prefecture"),
-    municipality: forwardGroup("municipality"),
-    central_gov: forwardGroup("central_gov"),
-    university: forwardGroup("university"),
-    municipality_other: forwardGroup("municipality_other"),
-    activetk_gov: forwardGroup("activetk_gov"),
-    activetk_pref: forwardGroup("activetk_pref"),
-    activetk_muni: forwardGroup("activetk_muni"),
-    activetk_other: forwardGroup("activetk_other"),
+    tse_prime: summarizeGroup("tse_prime"),
+    tse_standard: summarizeGroup("tse_standard"),
+    tse_growth: summarizeGroup("tse_growth"),
+    prefecture: summarizeGroup("prefecture"),
+    municipality: summarizeGroup("municipality"),
+    central_gov: summarizeGroup("central_gov"),
+    university: summarizeGroup("university"),
+    municipality_other: summarizeGroup("municipality_other"),
+    activetk_gov: summarizeGroup("activetk_gov"),
+    activetk_pref: summarizeGroup("activetk_pref"),
+    activetk_muni: summarizeGroup("activetk_muni"),
+    activetk_other: summarizeGroup("activetk_other"),
   }
 
   let mainAffected = 0
@@ -296,17 +331,25 @@ function aggregateSnapshot(
     else if (ss === "affected") subOrOvOnlyAffected += 1
   }
 
-  const combinedStats = (cat: CombinedCategoryKey): CombinedCategoryStats => ({
-    affectedOrgs: combinedOrgs[cat].size,
-    affectedHosts: combinedHosts[cat],
-  })
   const combined: SurveySnapshot["combined"] = {
-    listed: combinedStats("listed"),
-    group: combinedStats("group"),
-    public_gov: combinedStats("public_gov"),
-    public_local: combinedStats("public_local"),
-    public_univ: combinedStats("public_univ"),
-    ov_other: combinedStats("ov_other"),
+    listed: { affectedOrgs: combinedOrgs.listed.size, affectedHosts: combinedHosts.listed },
+    group: { affectedOrgs: combinedOrgs.group.size, affectedHosts: combinedHosts.group },
+    public_gov: {
+      affectedOrgs: combinedOrgs.public_gov.size,
+      affectedHosts: combinedHosts.public_gov,
+    },
+    public_local: {
+      affectedOrgs: combinedOrgs.public_local.size,
+      affectedHosts: combinedHosts.public_local,
+    },
+    public_univ: {
+      affectedOrgs: combinedOrgs.public_univ.size,
+      affectedHosts: combinedHosts.public_univ,
+    },
+    ov_other: {
+      affectedOrgs: combinedOrgs.ov_other.size,
+      affectedHosts: combinedHosts.ov_other,
+    },
   }
 
   const affectedByCa = [...caCounts.entries()]
@@ -325,6 +368,8 @@ function aggregateSnapshot(
       error: statusCounts.error,
       reissuedAfterRemediation:
         brands.JPRS.reissued + brands.SECOM.reissued + brands["NII UPKI"].reissued,
+      activeQueue,
+      resolvedSkipped,
     },
     brands,
     affectedByCa,
@@ -346,34 +391,81 @@ async function main() {
   const dateJst = opts.dateJstOverride || currentDateJst(now)
   const scannedAt = now.toISOString().replace(/\.\d{3}Z$/, "Z")
 
-  let outcomes: ProbeOutcome[]
+  const activeIndices: number[] = []
+  const outcomes: ProbeOutcome[] = Array.from({ length: roster.hosts.length })
+  for (let i = 0; i < roster.hosts.length; i++) {
+    const state = roster.hostState[i]!
+    if (state === 0) {
+      activeIndices.push(i)
+    } else {
+      outcomes[i] = frozenOutcome(state, roster.hostBrand[i]!)
+    }
+  }
+
+  let newlyResolved = 0
   if (opts.fromJsonlDir) {
-    console.error(`Loading outcomes from ${opts.fromJsonlDir} for ${roster.hosts.length} hosts...`)
-    outcomes = loadOutcomesFromJsonlDir(opts.fromJsonlDir, roster.hosts)
+    console.error(
+      `Loading outcomes from ${opts.fromJsonlDir} for ${activeIndices.length} active hosts (skipping ${roster.hosts.length - activeIndices.length} resolved hosts)...`,
+    )
+    const map = loadJsonlMap(opts.fromJsonlDir)
+    for (const idx of activeIndices) {
+      const host = roster.hosts[idx]!
+      const out = map.get(host) ?? {
+        status: "error",
+        reason: "probe_error",
+        matchedBrand: null,
+        issuerCn: null,
+      }
+      outcomes[idx] = out
+    }
   } else {
     const loadShard = createFsShardLoader(SHARD_DIR)
     const startedAt = Date.now()
     let completed = 0
     let affected = 0
-    let safe = 0
+    let resolved = 0
     let error = 0
     console.error(
-      `Scanning ${roster.hosts.length} hosts (concurrency=${opts.concurrency}, timeout=${opts.timeoutMs}ms)...`,
+      `Scanning ${activeIndices.length} active hosts (skipping ${roster.hosts.length - activeIndices.length} green hosts; concurrency=${opts.concurrency}, timeout=${opts.timeoutMs}ms)...`,
     )
-    outcomes = await runWithConcurrency(roster.hosts, opts.concurrency, async (host) => {
+    await runWithConcurrency(activeIndices, opts.concurrency, async (idx) => {
+      const host = roster.hosts[idx]!
       const out = await probeHost(host, loadShard, opts.timeoutMs)
       completed += 1
-      if (out.status === "affected") affected += 1
-      else if (out.status === "safe") safe += 1
-      else if (out.status === "error") error += 1
-      if (completed % 2000 === 0 || completed === roster.hosts.length) {
+      if (out.status === "safe") {
+        // Once green (reissued after remediation or migrated to an unaffected CA), freeze and remove from future scans!
+        const origBrand = CODE_TO_BRAND[roster.hostBrand[idx]!] ?? out.matchedBrand
+        roster.hostState[idx] = 1
+        if (origBrand) roster.hostBrand[idx] = BRAND_TO_CODE[origBrand]
+        outcomes[idx] = {
+          status: "safe",
+          reason: "reissued_after_remediation",
+          matchedBrand: origBrand,
+          issuerCn: out.issuerCn,
+        }
+        resolved += 1
+        newlyResolved += 1
+      } else {
+        if (out.status === "affected") affected += 1
+        else if (out.status === "error") error += 1
+        outcomes[idx] = out
+      }
+      if (completed % 2000 === 0 || completed === activeIndices.length) {
         const sec = ((Date.now() - startedAt) / 1000).toFixed(1)
         console.error(
-          `[${completed}/${roster.hosts.length}] (${sec}s) affected=${affected} safe=${safe} error=${error}`,
+          `[${completed}/${activeIndices.length}] (${sec}s) affected=${affected} newly_resolved=${resolved} error=${error}`,
         )
       }
-      return out
+      return null
     })
+  }
+
+  if (opts.updateRoster && newlyResolved > 0) {
+    const gz = gzipSync(Buffer.from(JSON.stringify(roster), "utf8"), { level: 9 })
+    writeFileSync(ROSTER_PATH, gz)
+    console.error(
+      `Froze ${newlyResolved} newly resolved green hosts in ${ROSTER_PATH} (next scan queue: ${activeIndices.length - newlyResolved})`,
+    )
   }
 
   const snapshot = aggregateSnapshot(roster, outcomes, dateJst, scannedAt)
@@ -388,7 +480,7 @@ async function main() {
 
   writeFileSync(SNAPSHOTS_PATH, `${JSON.stringify(dataset, null, 2)}\n`, "utf8")
   console.error(
-    `Updated ${SNAPSHOTS_PATH} for ${dateJst}: monitored=${snapshot.totals.monitored}, reachable=${snapshot.totals.reachable}, affected=${snapshot.totals.affected}, reissued=${snapshot.totals.reissuedAfterRemediation}`,
+    `Updated ${SNAPSHOTS_PATH} for ${dateJst}: baseline=${snapshot.totals.monitored}, affected=${snapshot.totals.affected}, reissued=${snapshot.totals.reissuedAfterRemediation}, next_queue=${snapshot.totals.activeQueue}, skipped_green=${snapshot.totals.resolvedSkipped}`,
   )
 }
 

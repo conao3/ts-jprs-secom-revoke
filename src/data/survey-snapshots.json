@@ -7,15 +7,17 @@
   "snapshots": [
     {
       "dateJst": "2026-12-14",
-      "scannedAt": "2026-12-14T06:14:16Z",
+      "scannedAt": "2026-12-14T06:39:43Z",
       "totals": {
-        "monitored": 54428,
+        "monitored": 38171,
         "reachable": 38171,
         "affected": 18248,
         "warning": 1,
         "safe": 19922,
-        "error": 16257,
-        "reissuedAfterRemediation": 3373
+        "error": 0,
+        "reissuedAfterRemediation": 3373,
+        "activeQueue": 18249,
+        "resolvedSkipped": 19922
       },
       "brands": {
         "JPRS": {
