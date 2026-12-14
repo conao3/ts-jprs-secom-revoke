@@ -38,9 +38,9 @@ export type StatsMessages = {
   tiles: {
     label: string
     affected: string
-    affectedSub: (pct: string, reachable: string) => string
+    affectedSub: (needing: string) => string
     reissued: string
-    reissuedSub: (pct: string, needing: string) => string
+    reissuedSub: (needing: string) => string
     delta: string
     deltaFirst: string
     deltaSub: (previousDate: string) => string
@@ -385,9 +385,9 @@ const ja: Messages = {
     tiles: {
       label: "現在の状況",
       affected: "対象証明書を配信中",
-      affectedSub: (pct, reachable) => `接続できた ${reachable} ホストの ${pct}`,
+      affectedSub: (needing) => `SECOM 系対象 CA 使用 ${needing} ホスト中`,
       reissued: "再発行済み",
-      reissuedSub: (pct, needing) => `対応が必要な ${needing} ホストの ${pct}`,
+      reissuedSub: (needing) => `SECOM 系対象 CA 使用 ${needing} ホスト中`,
       delta: "前日からの増減",
       deltaFirst: "初回スキャン",
       deltaSub: (previousDate) => `${previousDate} のスキャンとの差`,
@@ -719,9 +719,9 @@ const en: Messages = {
     tiles: {
       label: "Current status",
       affected: "Still affected",
-      affectedSub: (pct, reachable) => `${pct} of ${reachable} reachable hosts`,
+      affectedSub: (needing) => `of ${needing} hosts using affected SECOM CAs`,
       reissued: "Reissued",
-      reissuedSub: (pct, needing) => `${pct} of ${needing} hosts needing action`,
+      reissuedSub: (needing) => `of ${needing} hosts using affected SECOM CAs`,
       delta: "Change since yesterday",
       deltaFirst: "First scan",
       deltaSub: (previousDate) => `vs scan on ${previousDate}`,

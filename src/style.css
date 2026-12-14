@@ -1105,11 +1105,20 @@ main {
   font-weight: 500;
 }
 .st-tile-value {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 6px;
   font-family: var(--mono);
   font-size: 28px;
   font-weight: 500;
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
+}
+.st-tile-pct {
+  font-size: 15px;
+  font-weight: 400;
+  white-space: nowrap;
 }
 .st-tile-value[data-tone="err"] {
   color: var(--err);
