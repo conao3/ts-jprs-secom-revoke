@@ -167,9 +167,11 @@ function StatusTiles({ s, dataset }: { s: StatsMessages; dataset: SurveyDataset 
         )}
       </div>
       <div className="st-tile" role="listitem">
-        <span className="st-tile-label">{s.tiles.monitored}</span>
-        <strong className="st-tile-value">{fmt(totals.monitored)}</strong>
-        <span className="st-tile-sub">{s.tiles.monitoredSub(fmt(totals.error))}</span>
+        <span className="st-tile-label">{s.tiles.activeQueue}</span>
+        <strong className="st-tile-value">{fmt(totals.activeQueue)}</strong>
+        <span className="st-tile-sub">
+          {s.tiles.activeQueueSub(fmt(totals.resolvedSkipped), fmt(totals.monitored))}
+        </span>
       </div>
     </div>
   )
@@ -177,14 +179,12 @@ function StatusTiles({ s, dataset }: { s: StatsMessages; dataset: SurveyDataset 
 
 function CompositionBar({ s, latest }: { s: StatsMessages; latest: SurveySnapshot }) {
   const ids = useFigureIds()
-  const hatchId = `${useDomId()}-hatch`
   const { totals } = latest
   const unaffected = totals.safe - totals.reissuedAfterRemediation
   const segments = [
     { key: "affected", value: totals.affected, className: "st-fill-err" },
     { key: "reissued", value: totals.reissuedAfterRemediation, className: "st-fill-ok" },
     { key: "unaffected", value: unaffected, className: "st-fill-neutral" },
-    { key: "unreachable", value: totals.error, className: "st-fill-subtle" },
   ] as const
   const sum = segments.reduce((acc, segment) => acc + segment.value, 0)
   let cursor = 0
@@ -194,9 +194,9 @@ function CompositionBar({ s, latest }: { s: StatsMessages; latest: SurveySnapsho
     cursor += segment.value
     return { ...segment, x, width }
   })
-  const gaps = placed.slice(1).map((segment, index) => ({
+  const gaps = placed.slice(1).map((segment) => ({
     x: segment.x,
-    width: index === placed.length - 2 ? 6 : 2,
+    width: 2,
   }))
   return (
     <ChartFigure
@@ -206,22 +206,10 @@ function CompositionBar({ s, latest }: { s: StatsMessages; latest: SurveySnapsho
         fmt(totals.affected),
         fmt(totals.reissuedAfterRemediation),
         fmt(unaffected),
-        fmt(totals.error),
       )}
     >
       <div className="st-bar" role="img" aria-labelledby={`${ids.caption} ${ids.summary}`}>
         <svg width="100%" height="14" aria-hidden="true" focusable="false">
-          <defs>
-            <pattern
-              id={hatchId}
-              width="6"
-              height="6"
-              patternUnits="userSpaceOnUse"
-              patternTransform="rotate(135)"
-            >
-              <line x1="0" y1="0" x2="0" y2="6" className="st-hatch-border" />
-            </pattern>
-          </defs>
           {placed.map((segment) => (
             <rect
               key={segment.key}
@@ -232,18 +220,6 @@ function CompositionBar({ s, latest }: { s: StatsMessages; latest: SurveySnapsho
               height="14"
             />
           ))}
-          {placed
-            .filter((segment) => segment.key === "unreachable")
-            .map((segment) => (
-              <rect
-                key="hatch"
-                x={pos(segment.x)}
-                y="0"
-                width={pos(segment.width)}
-                height="14"
-                fill={`url(#${hatchId})`}
-              />
-            ))}
           {gaps.map((gap) => (
             <line
               key={gap.x}
@@ -572,7 +548,7 @@ function DailyChart({ s, dataset }: { s: StatsMessages; dataset: SurveyDataset }
                 <th>{s.colDate}</th>
                 <th className="num">{s.colAffected}</th>
                 <th className="num">{s.colReissued}</th>
-                <th className="num">{s.colReachable}</th>
+                <th className="num">{s.colQueue}</th>
               </tr>
             </thead>
             <tbody>
@@ -581,7 +557,7 @@ function DailyChart({ s, dataset }: { s: StatsMessages; dataset: SurveyDataset }
                   <td className="nowrap">{snap.dateJst}</td>
                   <td className="num mono">{fmt(snap.totals.affected)}</td>
                   <td className="num mono">{fmt(snap.totals.reissuedAfterRemediation)}</td>
-                  <td className="num mono">{fmt(snap.totals.reachable)}</td>
+                  <td className="num mono">{fmt(snap.totals.activeQueue)}</td>
                 </tr>
               ))}
             </tbody>

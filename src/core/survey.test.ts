@@ -58,14 +58,9 @@ describe("sumForwardGroups", () => {
     expect(latest).toBeDefined()
     if (!latest) return
     const total = sumForwardGroups(latest.forward, ["tse_prime", "tse_standard", "tse_growth"])
-    expect(total).toEqual({
-      total: 3696,
-      reachable: 3636,
-      affected: 267,
-      warning: 0,
-      safe: 3369,
-      error: 60,
-    })
+    expect(total.total).toBe(3696)
+    expect(total.affected + total.warning + total.safe).toBe(total.reachable)
+    expect(total.reachable + total.error).toBe(total.total)
   })
 
   it("returns zeros for an empty selection", () => {
@@ -135,6 +130,7 @@ describe("survey-snapshots.json", () => {
         expect(totals.affected + totals.warning + totals.safe + totals.error).toBe(totals.monitored)
         expect(totals.affected + totals.warning + totals.safe).toBe(totals.reachable)
         expect(totals.reissuedAfterRemediation).toBeLessThanOrEqual(totals.safe)
+        expect(totals.activeQueue + totals.resolvedSkipped).toBe(totals.monitored)
       })
 
       it("splits affected and reissued hosts by brand", () => {

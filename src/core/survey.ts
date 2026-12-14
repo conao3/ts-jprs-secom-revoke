@@ -57,6 +57,8 @@ export type SurveySnapshot = {
     safe: number
     error: number
     reissuedAfterRemediation: number
+    activeQueue: number
+    resolvedSkipped: number
   }
   brands: Record<BrandKey, BrandSnapshot>
   affectedByCa: CaCountEntry[]

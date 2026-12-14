@@ -1163,17 +1163,8 @@ main {
   fill: color-mix(in srgb, var(--muted) 28%, var(--surface));
   background: color-mix(in srgb, var(--muted) 28%, var(--surface));
 }
-.st-fill-subtle {
-  fill: var(--subtle);
-  background: repeating-linear-gradient(135deg, var(--border) 0 2px, transparent 2px 5px)
-    var(--subtle);
-}
 .st-fill-errbg {
   fill: var(--err-bg);
-}
-.st-hatch-border {
-  stroke: var(--border);
-  stroke-width: 2;
 }
 .st-hatch-surface {
   stroke: var(--surface);

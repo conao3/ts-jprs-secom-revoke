@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vite-plus/test"
 import { AFFECTED_ISSUING_CAS } from "./core/revocation-rules.ts"
+import surveyDataset from "./data/survey-snapshots.json"
 import { prerenderRoutes, renderRouteHtml } from "./prerender.ts"
 import { parseRoute, renderHead, ROUTES, routePath, SITE_ORIGIN, type Route } from "./seo.ts"
 
@@ -175,13 +176,19 @@ describe("prerendered pages", () => {
   })
 
   it("prerenders the stats dashboard from the latest snapshot without hostnames", () => {
+    const latest = surveyDataset.snapshots.at(-1)
+    expect(latest).toBeDefined()
+    if (!latest) return
     for (const { route, html } of pages) {
       if (route.tab !== "stats") continue
       const label = routePath(route)
-      expect(html, label).toContain("2026-12-14 JST")
-      expect(html, label).toContain("18,248")
-      expect(html, label).toContain("54,428")
-      expect(html, label).toContain(route.lang === "ja" ? "初回スキャン" : "First scan")
+      expect(html, label).toContain(`${latest.dateJst} JST`)
+      expect(html, label).toContain(latest.totals.affected.toLocaleString("en-US"))
+      expect(html, label).toContain(latest.totals.monitored.toLocaleString("en-US"))
+      expect(html, label).toContain(latest.totals.activeQueue.toLocaleString("en-US"))
+      if (surveyDataset.snapshots.length < 2) {
+        expect(html, label).toContain(route.lang === "ja" ? "初回スキャン" : "First scan")
+      }
       expect(html, label).toContain(route.lang === "ja" ? "表で見る" : "Show as table")
       expect(html, label).toContain(
         "https://github.com/conao3/ts-jprs-secom-revoke/blob/master/src/data/survey-snapshots.json",
