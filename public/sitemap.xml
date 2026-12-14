@@ -8,6 +8,13 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://jprs-secom-revoke.conao3.com/" />
   </url>
   <url>
+    <loc>https://jprs-secom-revoke.conao3.com/stats/</loc>
+    <lastmod>2026-12-14</lastmod>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://jprs-secom-revoke.conao3.com/stats/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://jprs-secom-revoke.conao3.com/en/stats/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jprs-secom-revoke.conao3.com/stats/" />
+  </url>
+  <url>
     <loc>https://jprs-secom-revoke.conao3.com/lab/</loc>
     <lastmod>2026-12-14</lastmod>
     <xhtml:link rel="alternate" hreflang="ja" href="https://jprs-secom-revoke.conao3.com/lab/" />
@@ -27,6 +34,13 @@
     <xhtml:link rel="alternate" hreflang="ja" href="https://jprs-secom-revoke.conao3.com/" />
     <xhtml:link rel="alternate" hreflang="en" href="https://jprs-secom-revoke.conao3.com/en/" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://jprs-secom-revoke.conao3.com/" />
+  </url>
+  <url>
+    <loc>https://jprs-secom-revoke.conao3.com/en/stats/</loc>
+    <lastmod>2026-12-14</lastmod>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://jprs-secom-revoke.conao3.com/stats/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://jprs-secom-revoke.conao3.com/en/stats/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jprs-secom-revoke.conao3.com/stats/" />
   </url>
   <url>
     <loc>https://jprs-secom-revoke.conao3.com/en/lab/</loc>

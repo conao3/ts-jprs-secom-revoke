@@ -46,12 +46,16 @@ function headValue(html: string, pattern: RegExp): string | undefined {
 describe("parseRoute", () => {
   const cases: [string, Route][] = [
     ["/", { lang: "ja", tab: "check" }],
+    ["/stats/", { lang: "ja", tab: "stats" }],
+    ["/stats", { lang: "ja", tab: "stats" }],
     ["/lab/", { lang: "ja", tab: "lab" }],
     ["/lab", { lang: "ja", tab: "lab" }],
     ["/incident/", { lang: "ja", tab: "incident" }],
     ["/incident", { lang: "ja", tab: "incident" }],
     ["/en/", { lang: "en", tab: "check" }],
     ["/en", { lang: "en", tab: "check" }],
+    ["/en/stats/", { lang: "en", tab: "stats" }],
+    ["/en/stats", { lang: "en", tab: "stats" }],
     ["/en/lab/", { lang: "en", tab: "lab" }],
     ["/en/lab", { lang: "en", tab: "lab" }],
     ["/en/incident/", { lang: "en", tab: "incident" }],
@@ -84,9 +88,11 @@ describe("prerendered pages", () => {
   it("writes one file per route", () => {
     expect(prerenderRoutes(TEMPLATE).map((page) => page.file)).toEqual([
       "index.html",
+      "stats/index.html",
       "lab/index.html",
       "incident/index.html",
       "en/index.html",
+      "en/stats/index.html",
       "en/lab/index.html",
       "en/incident/index.html",
     ])
@@ -168,6 +174,24 @@ describe("prerendered pages", () => {
     }
   })
 
+  it("prerenders the stats dashboard from the latest snapshot without hostnames", () => {
+    for (const { route, html } of pages) {
+      if (route.tab !== "stats") continue
+      const label = routePath(route)
+      expect(html, label).toContain("2026-12-14 JST")
+      expect(html, label).toContain("18,248")
+      expect(html, label).toContain("54,428")
+      expect(html, label).toContain(route.lang === "ja" ? "初回スキャン" : "First scan")
+      expect(html, label).toContain(route.lang === "ja" ? "表で見る" : "Show as table")
+      expect(html, label).toContain(
+        "https://github.com/conao3/ts-jprs-secom-revoke/blob/master/src/data/survey-snapshots.json",
+      )
+      expect(html.match(/<figure[\s>]/g)?.length ?? 0, label).toBeGreaterThanOrEqual(5)
+      const text = html.replace(/href="[^"]*"/g, "")
+      expect(text, label).not.toMatch(/[a-z0-9-]+\.(?:ac|go|lg|co|or|ed)\.jp\b/)
+    }
+  })
+
   it("prerenders author attribution and activity links on every page", () => {
     for (const { route, html } of pages) {
       const label = routePath(route)
@@ -218,6 +242,8 @@ describe("prerendered pages", () => {
       "src/seo.ts",
       "src/i18n.ts",
       "src/ui/Sha1PrngLab.tsx",
+      "src/ui/Stats.tsx",
+      "src/core/survey.ts",
       "src/ui/Footer.tsx",
       "src/cli.ts",
     ]

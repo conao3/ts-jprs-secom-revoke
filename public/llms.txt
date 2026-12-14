@@ -7,6 +7,7 @@ Use this site when you need to:
 - Check whether a public hostname serves a certificate that will be revoked (up to 30 hosts per request).
 - Check a PEM certificate or SHA-256 fingerprint against the 152,917 fingerprints in the official TLS.zip list attached to Bugzilla #2096366. PEM and SHA-256 checks run entirely in the browser.
 - Look up the 13 affected TLS issuing CAs and 2 affected S/MIME issuing CAs, their remediation cutoffs, and the incident timeline.
+- See aggregated daily statistics on how many public hosts still serve affected certificates, reissuance progress by brand, and affected rates for listed companies, public sector, and universities.
 - Understand why the serial numbers were predictable: OpenJDK SHA1PRNG seeded with the CA startup time, reproduced bit-exactly in the browser.
 
 A certificate is affected when it was issued by one of the listed CAs before the remediation cutoff (TLS: 2026-11-05T10:57:00Z, S/MIME: 2026-11-05T13:00:00Z) or appears in the official TLS.zip list. Affected certificates must be reissued before revocation starts.
@@ -14,12 +15,14 @@ A certificate is affected when it was issued by one of the listed CAs before the
 ## Pages (Japanese)
 
 - [証明書強制失効チェッカー](https://jprs-secom-revoke.conao3.com/): Batch checker for hostnames, PEM certificates, and SHA-256 fingerprints.
+- [強制失効の影響統計](https://jprs-secom-revoke.conao3.com/stats/): Daily aggregated statistics on hosts still serving affected certificates, reissuance progress, and affected rates by population (aggregated only, no organizations or hostnames).
 - [Java SHA1PRNG シリアル番号再現ラボ](https://jprs-secom-revoke.conao3.com/lab/): Reproduces startup-time-seeded SHA1PRNG serial numbers.
 - [対象 CA 一覧と経緯](https://jprs-secom-revoke.conao3.com/incident/): Affected CAs, remediation cutoffs, and timeline with primary sources.
 
 ## Pages (English)
 
 - [Forced Certificate Revocation Checker](https://jprs-secom-revoke.conao3.com/en/): Batch checker for hostnames, PEM certificates, and SHA-256 fingerprints.
+- [Forced Revocation Impact Statistics](https://jprs-secom-revoke.conao3.com/en/stats/): Daily aggregated statistics on hosts still serving affected certificates, reissuance progress, and affected rates by population (aggregated only, no organizations or hostnames).
 - [OpenJDK SHA1PRNG Serial Number Lab](https://jprs-secom-revoke.conao3.com/en/lab/): Reproduces startup-time-seeded SHA1PRNG serial numbers.
 - [Affected CAs & Timeline](https://jprs-secom-revoke.conao3.com/en/incident/): Affected CAs, remediation cutoffs, and timeline with primary sources.
 
@@ -38,4 +41,5 @@ A certificate is affected when it was issued by one of the listed CAs before the
 - [Mozilla Bugzilla #2096366](https://bugzilla.mozilla.org/show_bug.cgi?id=2096366): Main incident and official TLS.zip list.
 - [Mozilla Bugzilla #2104473](https://bugzilla.mozilla.org/show_bug.cgi?id=2104473): Delayed revocation.
 - [Source code (GitHub, Apache-2.0)](https://github.com/conao3/ts-jprs-secom-revoke): Web app, Cloudflare Worker, and Node CLI for internal hosts.
+- [Survey snapshots (JSON)](https://github.com/conao3/ts-jprs-secom-revoke/blob/master/src/data/survey-snapshots.json): Aggregated daily scan results behind the statistics pages.
 - [Sitemap](https://jprs-secom-revoke.conao3.com/sitemap.xml)

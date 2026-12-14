@@ -4,7 +4,7 @@ export const SITE_ORIGIN = "https://jprs-secom-revoke.conao3.com"
 export const SITE_NAME = "jprs-secom-revoke"
 export const REPOSITORY_URL = "https://github.com/conao3/ts-jprs-secom-revoke"
 
-export const TAB_IDS = ["check", "lab", "incident"] as const
+export const TAB_IDS = ["check", "stats", "lab", "incident"] as const
 export type TabId = (typeof TAB_IDS)[number]
 
 export type Route = { lang: Lang; tab: TabId }
@@ -22,6 +22,12 @@ const PAGE_COPY: Record<Lang, Record<TabId, PageCopy>> = {
       description:
         "2026年12月19日開始のJPRS、セコムトラストシステムズ、NII UPKI 証明書強制失効の対象かをホスト名、PEM、SHA-256から一括判定。公式TLS.zip（152,917件）と照合でき、PEMとSHA-256はブラウザ内で完結します。",
       ogImageAlt: "JPRS、セコム、NII UPKI 証明書強制失効チェッカー",
+    },
+    stats: {
+      title: "強制失効の影響統計ダッシュボード（JPRS、セコム、NII UPKI） | jprs-secom-revoke",
+      description:
+        "上場企業と公的機関と大学の公式サイトおよび CT ログ逆引きホストを毎日スキャンし、JPRS、セコム、NII UPKI 強制失効の対象証明書を配信中のホスト数、再発行率、母集団ごとの影響率を集計統計で公開します。",
+      ogImageAlt: "強制失効の影響統計ダッシュボード（JPRS、セコム、NII UPKI）",
     },
     lab: {
       title: "Java SHA1PRNG シリアル番号再現ラボ | jprs-secom-revoke",
@@ -42,6 +48,12 @@ const PAGE_COPY: Record<Lang, Record<TabId, PageCopy>> = {
       description:
         "Batch-check hostnames, PEM certificates, and SHA-256 fingerprints against the 2026-12-19 SECOM Trust Systems, JPRS, and NII UPKI forced revocation (152,917 official TLS.zip entries). PEM and SHA-256 stay in your browser.",
       ogImageAlt: "SECOM / JPRS / NII UPKI Forced Certificate Revocation Checker",
+    },
+    stats: {
+      title: "Forced Revocation Impact Statistics (SECOM / JPRS / NII UPKI) | jprs-secom-revoke",
+      description:
+        "Daily TLS scan of Japanese listed companies, public agencies, universities, and CT reverse-lookup hosts: affected counts, reissuance progress, and population rates for the SECOM, JPRS, and NII UPKI forced revocation. Aggregated statistics only.",
+      ogImageAlt: "Forced Revocation Impact Statistics | SECOM / JPRS / NII UPKI",
     },
     lab: {
       title: "OpenJDK SHA1PRNG Serial Number Lab | jprs-secom-revoke",
