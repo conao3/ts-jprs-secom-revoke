@@ -43,7 +43,7 @@ export type StatsMessages = {
     reissuedSub: (needing: string) => string
     delta: string
     deltaFirst: string
-    deltaSub: (previousDate: string) => string
+    deltaSub: (previousDate: string, reissuedDelta: string | null) => string
     publicHosts: string
     publicHostsSub: (resolved: string) => string
   }
@@ -73,6 +73,7 @@ export type StatsMessages = {
   dailyLegendReissued: string
   dailyLegendServed: string
   dailyLegendUnreachable: string
+  dailyLatestAffected: string
   dailyNoteFirst: string
   showTable: string
   colDate: string
@@ -402,7 +403,10 @@ const ja: Messages = {
       reissuedSub: (needing) => `SECOM 系対象 CA 使用 ${needing} ホスト中`,
       delta: "前日からの増減",
       deltaFirst: "初回スキャン",
-      deltaSub: (previousDate) => `${previousDate} のスキャンとの差`,
+      deltaSub: (previousDate, reissuedDelta) =>
+        reissuedDelta
+          ? `${previousDate} 比（再発行 ${reissuedDelta}）`
+          : `${previousDate} のスキャンとの差`,
       publicHosts: "公開ホスト",
       publicHostsSub: (resolved) => `対象外と対応済み ${resolved} 件は再スキャン除外`,
     },
@@ -431,6 +435,7 @@ const ja: Messages = {
     dailyLegendReissued: "再発行済み",
     dailyLegendServed: "失効後も配信中",
     dailyLegendUnreachable: "接続不可",
+    dailyLatestAffected: "配信中",
     dailyNoteFirst:
       "初回スキャンの結果です。毎日 00:00 JST に再スキャンし、列が 1 本ずつ増えていきます。",
     showTable: "表で見る",
@@ -524,7 +529,7 @@ const ja: Messages = {
     snapshotLink: "集計データ (survey-snapshots.json)",
     caveatsHeading: "注意点",
     caveats: [
-      "初回スキャンで 443 番ポートへ接続できた公開ホストのみを集計対象とし、接続できなかったホストは除外しています。",
+      "初回スキャンで 443 番ポートへ接続できた公開ホストのみを母集団とし、2 日目以降に接続できなかったホストは母集団から外さず「接続不可」として集計し続けます。",
       "一度対象外または再発行済みと確認できたホストは翌日以降の再スキャン対象から外し、残りの対象ホストを毎日減らしながら追跡します。",
       "対象には CT ログ逆引き由来のホストが多く含まれるため、総数に対する割合は日本のサイト全体での割合ではありません。",
       "CDN の背後にあるオリジンサーバーの証明書は、エッジへの接続では見えません。",
@@ -739,7 +744,10 @@ const en: Messages = {
       reissuedSub: (needing) => `of ${needing} hosts using affected SECOM CAs`,
       delta: "Change since yesterday",
       deltaFirst: "First scan",
-      deltaSub: (previousDate) => `vs scan on ${previousDate}`,
+      deltaSub: (previousDate, reissuedDelta) =>
+        reissuedDelta
+          ? `vs ${previousDate} (reissued ${reissuedDelta})`
+          : `vs scan on ${previousDate}`,
       publicHosts: "Public hosts",
       publicHostsSub: (resolved) => `${resolved} resolved hosts excluded from rescans`,
     },
@@ -769,6 +777,7 @@ const en: Messages = {
     dailyLegendReissued: "Reissued",
     dailyLegendServed: "Revoked but still served",
     dailyLegendUnreachable: "Unreachable",
+    dailyLatestAffected: "Affected",
     dailyNoteFirst:
       "This is the first scan. Hosts are rescanned daily at 00:00 JST and one column is added each day.",
     showTable: "Show as table",
@@ -878,7 +887,7 @@ const en: Messages = {
     snapshotLink: "Aggregated data (survey-snapshots.json)",
     caveatsHeading: "Caveats",
     caveats: [
-      "Only public hosts reachable on port 443 during the baseline scan are included; unreachable hosts are excluded.",
+      "Only public hosts reachable on port 443 during the baseline scan enter the population; hosts unreachable on later days remain in the population as unreachable and continue to be rescanned.",
       "Once a host is confirmed safe or reissued, it is removed from future daily scans so the active queue shrinks monotonically.",
       "The baseline includes many CT reverse-lookup hosts, so overall shares are not prevalence across all Japanese sites.",
       "Origin certificates behind a CDN are not visible from an edge probe.",

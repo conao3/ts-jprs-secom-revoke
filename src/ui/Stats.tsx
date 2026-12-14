@@ -133,6 +133,9 @@ function StatusTiles({ s, dataset }: { s: StatsMessages; dataset: SurveyDataset 
   const { totals } = latest
   const needing = totals.affected + totals.reissuedAfterRemediation + totals.error
   const delta = previous ? formatDelta(totals.affected, previous.totals.affected) : null
+  const reissuedDelta = previous
+    ? formatDelta(totals.reissuedAfterRemediation, previous.totals.reissuedAfterRemediation)
+    : null
   return (
     <div className="table-card st-tiles" role="list" aria-label={s.tiles.label}>
       <div className="st-tile" role="listitem">
@@ -156,7 +159,7 @@ function StatusTiles({ s, dataset }: { s: StatsMessages; dataset: SurveyDataset 
         {previous && delta !== null ? (
           <>
             <strong className="st-tile-value">{delta}</strong>
-            <span className="st-tile-sub">{s.tiles.deltaSub(previous.dateJst)}</span>
+            <span className="st-tile-sub">{s.tiles.deltaSub(previous.dateJst, reissuedDelta)}</span>
           </>
         ) : (
           <strong className="st-tile-value" data-tone="muted">
@@ -572,15 +575,24 @@ function DailyChart({ s, dataset }: { s: StatsMessages; dataset: SurveyDataset }
           <span className="st-ts-scale" style={{ top: `${TS_TOP - 16}px` }} aria-hidden="true">
             {fmt(yMax)}
           </span>
-          {latest && latestIndex >= 0 && (
-            <span
-              className="st-ts-count"
-              style={{ left: pos(center(latestIndex)), top: `${(latestTop - 18).toFixed(2)}px` }}
-              aria-hidden="true"
-            >
-              {fmt(latest.totals.affected)}
-            </span>
-          )}
+          {latest &&
+            latestIndex >= 0 &&
+            (() => {
+              const latestX = center(latestIndex)
+              const align = latestX < 15 ? "start" : latestX > 85 ? "end" : "center"
+              const style: CSSProperties =
+                align === "start"
+                  ? { left: "0", top: `${(latestTop - 18).toFixed(2)}px` }
+                  : align === "end"
+                    ? { right: "0", top: `${(latestTop - 18).toFixed(2)}px` }
+                    : { left: pos(latestX), top: `${(latestTop - 18).toFixed(2)}px` }
+              return (
+                <span className="st-ts-count" data-align={align} style={style} aria-hidden="true">
+                  <span className="st-ts-count-label">{s.dailyLatestAffected}</span>
+                  {fmt(latest.totals.affected)}
+                </span>
+              )
+            })()}
         </div>
         <div className="st-ts-dates" aria-hidden="true">
           {labelIndexes.map((index) => (
