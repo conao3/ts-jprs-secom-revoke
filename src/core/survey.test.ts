@@ -9,9 +9,11 @@ import {
   SURVEY_FIRST_DATE,
   SURVEY_MIN_END_DATE,
   type BrandKey,
+  type BrandSnapshot,
   type CombinedCategoryKey,
   type ForwardGroupKey,
   type SurveyDataset,
+  type SurveySnapshot,
 } from "./survey.ts"
 
 const DATASET: SurveyDataset = dataset
@@ -41,6 +43,18 @@ const COMBINED_KEYS: readonly CombinedCategoryKey[] = [
 ]
 
 const BRANDS: readonly BrandKey[] = ["JPRS", "SECOM", "NII UPKI"]
+
+function unaffectedHosts(t: SurveySnapshot["totals"]): number {
+  return t.safe - t.reissuedAfterRemediation
+}
+
+function affectedCaHosts(t: SurveySnapshot["totals"]): number {
+  return t.affected + t.warning + t.reissuedAfterRemediation + t.error
+}
+
+function brandTotal(b: BrandSnapshot): number {
+  return b.affected + b.reissued + b.error
+}
 
 describe("affectedRate", () => {
   it("returns a percentage of reachable entries", () => {
@@ -137,8 +151,10 @@ describe("survey-snapshots.json", () => {
         expect(Object.keys(snapshot.brands).toSorted()).toEqual([...BRANDS].toSorted())
         const affected = BRANDS.reduce((acc, brand) => acc + snapshot.brands[brand].affected, 0)
         const reissued = BRANDS.reduce((acc, brand) => acc + snapshot.brands[brand].reissued, 0)
+        const error = BRANDS.reduce((acc, brand) => acc + snapshot.brands[brand].error, 0)
         expect(affected).toBe(totals.affected)
         expect(reissued).toBe(totals.reissuedAfterRemediation)
+        expect(error).toBe(totals.error)
       })
 
       it("counts affected hosts by issuing CA", () => {
@@ -171,4 +187,52 @@ describe("survey-snapshots.json", () => {
       })
     })
   }
+
+  describe("across snapshots", () => {
+    const snapshots = DATASET.snapshots
+    const first = snapshots[0]!
+
+    it("keeps the monitored population fixed", () => {
+      for (const snapshot of snapshots) {
+        expect(snapshot.totals.monitored, snapshot.dateJst).toBe(first.totals.monitored)
+      }
+    })
+
+    it("keeps the initially unaffected CA hosts fixed", () => {
+      for (const snapshot of snapshots) {
+        expect(unaffectedHosts(snapshot.totals), snapshot.dateJst).toBe(
+          unaffectedHosts(first.totals),
+        )
+      }
+    })
+
+    it("keeps the affected-CA denominator fixed", () => {
+      for (const snapshot of snapshots) {
+        expect(affectedCaHosts(snapshot.totals), snapshot.dateJst).toBe(
+          affectedCaHosts(first.totals),
+        )
+      }
+    })
+
+    it("keeps the combined brand and warning denominator fixed", () => {
+      const firstBrandSum =
+        BRANDS.reduce((acc, brand) => acc + brandTotal(first.brands[brand]), 0) +
+        first.totals.warning
+      for (const snapshot of snapshots) {
+        const currentBrandSum =
+          BRANDS.reduce((acc, brand) => acc + brandTotal(snapshot.brands[brand]), 0) +
+          snapshot.totals.warning
+        expect(currentBrandSum, snapshot.dateJst).toBe(firstBrandSum)
+      }
+    })
+
+    it("never decreases the reissued count", () => {
+      for (let i = 1; i < snapshots.length; i++) {
+        expect(
+          snapshots[i]!.totals.reissuedAfterRemediation,
+          snapshots[i]!.dateJst,
+        ).toBeGreaterThanOrEqual(snapshots[i - 1]!.totals.reissuedAfterRemediation)
+      }
+    })
+  })
 })

@@ -131,7 +131,7 @@ function StatusTiles({ s, dataset }: { s: StatsMessages; dataset: SurveyDataset 
   const previous = snapshots.length >= 2 ? snapshots.at(-2) : undefined
   if (!latest) return null
   const { totals } = latest
-  const needing = totals.affected + totals.reissuedAfterRemediation
+  const needing = totals.affected + totals.reissuedAfterRemediation + totals.error
   const delta = previous ? formatDelta(totals.affected, previous.totals.affected) : null
   return (
     <div className="table-card st-tiles" role="list" aria-label={s.tiles.label}>
@@ -180,6 +180,9 @@ function CompositionBar({ s, latest }: { s: StatsMessages; latest: SurveySnapsho
   const segments = [
     { key: "affected", value: totals.affected, className: "st-fill-err" },
     { key: "reissued", value: totals.reissuedAfterRemediation, className: "st-fill-ok" },
+    ...(totals.error > 0
+      ? [{ key: "unreachable", value: totals.error, className: "st-fill-unreach" } as const]
+      : []),
     { key: "unaffected", value: unaffected, className: "st-fill-neutral" },
   ] as const
   const sum = segments.reduce((acc, segment) => acc + segment.value, 0)
@@ -201,6 +204,7 @@ function CompositionBar({ s, latest }: { s: StatsMessages; latest: SurveySnapsho
       summary={s.compositionSummary(
         fmt(totals.affected),
         fmt(totals.reissuedAfterRemediation),
+        totals.error > 0 ? fmt(totals.error) : null,
         fmt(unaffected),
       )}
     >
@@ -246,10 +250,12 @@ function CompositionBar({ s, latest }: { s: StatsMessages; latest: SurveySnapsho
 function BrandProgress({ s, latest }: { s: StatsMessages; latest: SurveySnapshot }) {
   const ids = useFigureIds()
   const rows = BRAND_ORDER.map((brand) => {
-    const { affected, reissued } = latest.brands[brand]
-    const total = affected + reissued
+    const { affected, reissued, error } = latest.brands[brand]
+    const total = affected + reissued + error
     const share = total > 0 ? (reissued / total) * 100 : 0
-    return { brand, affected, reissued, total, share }
+    const affectedShare = total > 0 ? (affected / total) * 100 : 0
+    const errorShare = total > 0 ? (error / total) * 100 : 0
+    return { brand, affected, reissued, error, total, share, affectedShare, errorShare }
   })
   return (
     <ChartFigure
@@ -278,9 +284,18 @@ function BrandProgress({ s, latest }: { s: StatsMessages; latest: SurveySnapshot
                   className="st-seg st-fill-err"
                   x={pos(row.share)}
                   y="0"
-                  width={pos(100 - row.share)}
+                  width={pos(row.affectedShare)}
                   height="10"
                 />
+                {row.error > 0 && (
+                  <rect
+                    className="st-seg st-fill-unreach"
+                    x={pos(row.share + row.affectedShare)}
+                    y="0"
+                    width={pos(row.errorShare)}
+                    height="10"
+                  />
+                )}
                 <line
                   className="st-gap"
                   x1={pos(row.share)}
@@ -289,6 +304,16 @@ function BrandProgress({ s, latest }: { s: StatsMessages; latest: SurveySnapshot
                   y2="10"
                   strokeWidth={2}
                 />
+                {row.error > 0 && (
+                  <line
+                    className="st-gap"
+                    x1={pos(row.share + row.affectedShare)}
+                    x2={pos(row.share + row.affectedShare)}
+                    y1="0"
+                    y2="10"
+                    strokeWidth={2}
+                  />
+                )}
               </svg>
             </div>
             <span className="st-brand-value">
@@ -317,8 +342,11 @@ function DailyChart({ s, dataset }: { s: StatsMessages; dataset: SurveyDataset }
   const barWidth = slotWidth * 0.56
   const maxTotal = Math.max(
     0,
-    ...snapshots.map((snap) => snap.totals.affected + snap.totals.reissuedAfterRemediation),
+    ...snapshots.map(
+      (snap) => snap.totals.affected + snap.totals.reissuedAfterRemediation + snap.totals.error,
+    ),
   )
+  const hasUnreachable = snapshots.some((snap) => snap.totals.error > 0)
   const yMax = niceCeil(maxTotal)
   const plotHeight = TS_HEIGHT - TS_TOP
   const baseline = TS_HEIGHT
@@ -334,12 +362,14 @@ function DailyChart({ s, dataset }: { s: StatsMessages; dataset: SurveyDataset }
     if (!snap) return []
     const affectedHeight = scale(snap.totals.affected)
     const reissuedHeight = scale(snap.totals.reissuedAfterRemediation)
+    const errorHeight = scale(snap.totals.error)
     return [
       {
         date,
         index,
         affectedHeight,
         reissuedHeight,
+        errorHeight,
         served: date >= REVOCATION_DATE_JST,
         x: index * slotWidth + (slotWidth - barWidth) / 2,
       },
@@ -358,7 +388,8 @@ function DailyChart({ s, dataset }: { s: StatsMessages; dataset: SurveyDataset }
   const latestTop = latestColumn
     ? baseline -
       latestColumn.affectedHeight -
-      (latestColumn.reissuedHeight > 0 ? latestColumn.reissuedHeight + 2 : 0)
+      (latestColumn.reissuedHeight > 0 ? latestColumn.reissuedHeight + 2 : 0) -
+      (latestColumn.errorHeight > 0 ? latestColumn.errorHeight + 2 : 0)
     : baseline
 
   const polyPoints = (pick: (snap: SurveySnapshot) => number) =>
@@ -381,6 +412,7 @@ function DailyChart({ s, dataset }: { s: StatsMessages; dataset: SurveyDataset }
               latest.dateJst,
               fmt(latest.totals.affected),
               fmt(latest.totals.reissuedAfterRemediation),
+              latest.totals.error > 0 ? fmt(latest.totals.error) : null,
             )
           : ""
       }
@@ -394,6 +426,12 @@ function DailyChart({ s, dataset }: { s: StatsMessages; dataset: SurveyDataset }
           <span className="st-swatch st-fill-ok" />
           {s.dailyLegendReissued}
         </li>
+        {hasUnreachable && (
+          <li>
+            <span className="st-swatch st-fill-unreach" />
+            {s.dailyLegendUnreachable}
+          </li>
+        )}
         <li>
           <span className="st-swatch st-fill-err st-swatch-hatch" />
           {s.dailyLegendServed}
@@ -447,6 +485,13 @@ function DailyChart({ s, dataset }: { s: StatsMessages; dataset: SurveyDataset }
                   points={polyPoints((snap) => snap.totals.reissuedAfterRemediation)}
                   vectorEffect="non-scaling-stroke"
                 />
+                {hasUnreachable && (
+                  <polyline
+                    className="st-line st-stroke-unreach"
+                    points={polyPoints((snap) => snap.totals.error)}
+                    vectorEffect="non-scaling-stroke"
+                  />
+                )}
               </svg>
             ) : (
               slots.map((date, index) => {
@@ -465,6 +510,8 @@ function DailyChart({ s, dataset }: { s: StatsMessages; dataset: SurveyDataset }
                   )
                 }
                 const affectedY = baseline - column.affectedHeight
+                const reissuedY =
+                  column.reissuedHeight > 0 ? affectedY - 2 - column.reissuedHeight : affectedY
                 return (
                   <g key={date}>
                     <rect
@@ -487,9 +534,18 @@ function DailyChart({ s, dataset }: { s: StatsMessages; dataset: SurveyDataset }
                       <rect
                         className="st-seg st-fill-ok"
                         x={pos(x)}
-                        y={(affectedY - 2 - column.reissuedHeight).toFixed(2)}
+                        y={reissuedY.toFixed(2)}
                         width={pos(barWidth)}
                         height={column.reissuedHeight.toFixed(2)}
+                      />
+                    )}
+                    {column.errorHeight > 0 && (
+                      <rect
+                        className="st-seg st-fill-unreach"
+                        x={pos(x)}
+                        y={(reissuedY - 2 - column.errorHeight).toFixed(2)}
+                        width={pos(barWidth)}
+                        height={column.errorHeight.toFixed(2)}
                       />
                     )}
                   </g>
@@ -544,6 +600,7 @@ function DailyChart({ s, dataset }: { s: StatsMessages; dataset: SurveyDataset }
                 <th>{s.colDate}</th>
                 <th className="num">{s.colAffected}</th>
                 <th className="num">{s.colReissued}</th>
+                <th className="num">{s.colUnreachable}</th>
                 <th className="num">{s.colRate}</th>
               </tr>
             </thead>
@@ -553,10 +610,13 @@ function DailyChart({ s, dataset }: { s: StatsMessages; dataset: SurveyDataset }
                   <td className="nowrap">{snap.dateJst}</td>
                   <td className="num mono">{fmt(snap.totals.affected)}</td>
                   <td className="num mono">{fmt(snap.totals.reissuedAfterRemediation)}</td>
+                  <td className="num mono">{fmt(snap.totals.error)}</td>
                   <td className="num mono">
                     {percent(
                       snap.totals.reissuedAfterRemediation,
-                      snap.totals.affected + snap.totals.reissuedAfterRemediation,
+                      snap.totals.affected +
+                        snap.totals.reissuedAfterRemediation +
+                        snap.totals.error,
                     )}
                   </td>
                 </tr>

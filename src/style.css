@@ -1177,6 +1177,10 @@ main {
   fill: color-mix(in srgb, var(--muted) 28%, var(--surface));
   background: color-mix(in srgb, var(--muted) 28%, var(--surface));
 }
+.st-fill-unreach {
+  fill: color-mix(in srgb, var(--muted) 62%, var(--surface));
+  background: color-mix(in srgb, var(--muted) 62%, var(--surface));
+}
 .st-fill-errbg {
   fill: var(--err-bg);
 }
@@ -1213,6 +1217,11 @@ main {
 }
 .st-stroke-ok {
   stroke: var(--ok);
+}
+.st-stroke-unreach {
+  stroke: color-mix(in srgb, var(--muted) 62%, var(--surface));
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
 }
 .st-legend {
   display: flex;

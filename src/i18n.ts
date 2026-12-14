@@ -50,23 +50,35 @@ export type StatsMessages = {
   progressHeading: string
   progressLead: string
   compositionCaption: string
-  compositionSummary: (affected: string, reissued: string, unaffected: string) => string
-  segments: { affected: string; reissued: string; unaffected: string }
+  compositionSummary: (
+    affected: string,
+    reissued: string,
+    unreachable: string | null,
+    unaffected: string,
+  ) => string
+  segments: { affected: string; reissued: string; unreachable: string; unaffected: string }
   warningNote: (count: string) => string
   brandCaption: string
   brandSummary: (brand: string, reissued: string, total: string, pct: string) => string
   brandReissued: (reissued: string, total: string) => string
   dailyCaption: string
-  dailySummary: (date: string, affected: string, reissued: string) => string
+  dailySummary: (
+    date: string,
+    affected: string,
+    reissued: string,
+    unreachable: string | null,
+  ) => string
   deadlineLabel: string
   dailyLegendAffected: string
   dailyLegendReissued: string
   dailyLegendServed: string
+  dailyLegendUnreachable: string
   dailyNoteFirst: string
   showTable: string
   colDate: string
   colAffected: string
   colReissued: string
+  colUnreachable: string
   colRate: string
   ratesHeading: string
   ratesLead: string
@@ -398,11 +410,12 @@ const ja: Messages = {
     progressLead:
       "初回スキャンで接続できた公開ホスト全体の内訳と、ブランドごとの対応率、日ごとの推移です。対象外または再発行済みと確認できたホストは翌日以降の再スキャン対象から外し、残りの対象ホストを毎日追跡します。",
     compositionCaption: "公開ホストの内訳",
-    compositionSummary: (affected, reissued, unaffected) =>
-      `対象証明書を配信中 ${affected}、再発行と移行済み ${reissued}、初回から対象外の CA ${unaffected}`,
+    compositionSummary: (affected, reissued, unreachable, unaffected) =>
+      `対象証明書を配信中 ${affected}、再発行と移行済み ${reissued}${unreachable === null ? "" : `、接続不可 ${unreachable}`}、初回から対象外の CA ${unaffected}`,
     segments: {
       affected: "対象証明書を配信中",
       reissued: "再発行と移行済み",
+      unreachable: "接続不可",
       unaffected: "初回から対象外の CA",
     },
     warningNote: (count) => `要確認（発行時刻の判定境界）の ${count} ホストは図から除いています。`,
@@ -411,18 +424,20 @@ const ja: Messages = {
       `${brand}: ${total} ホスト中 ${reissued} ホストが再発行済み（${pct}）`,
     brandReissued: (reissued, total) => `再発行 ${reissued} / ${total}`,
     dailyCaption: "日ごとの推移",
-    dailySummary: (date, affected, reissued) =>
-      `${date} 時点で対象証明書を配信中 ${affected} ホスト、再発行済み ${reissued} ホスト`,
+    dailySummary: (date, affected, reissued, unreachable) =>
+      `${date} 時点で対象証明書を配信中 ${affected} ホスト、再発行済み ${reissued} ホスト${unreachable === null ? "" : `、接続不可 ${unreachable} ホスト`}`,
     deadlineLabel: "12/19 00:00 JST 強制失効",
     dailyLegendAffected: "対象証明書を配信中",
     dailyLegendReissued: "再発行済み",
     dailyLegendServed: "失効後も配信中",
+    dailyLegendUnreachable: "接続不可",
     dailyNoteFirst:
       "初回スキャンの結果です。毎日 00:00 JST に再スキャンし、列が 1 本ずつ増えていきます。",
     showTable: "表で見る",
     colDate: "日付 (JST)",
     colAffected: "配信中",
     colReissued: "対応済み",
+    colUnreachable: "接続不可",
     colRate: "対応率",
     ratesHeading: "母集団ごとの影響率",
     ratesLead:
@@ -732,11 +747,12 @@ const en: Messages = {
     progressLead:
       "Breakdown of reachable public hosts from the baseline scan, brand remediation rates, and the daily trend. Hosts confirmed safe or reissued are removed from subsequent scans so the remaining queue shrinks each day.",
     compositionCaption: "Public hosts by status",
-    compositionSummary: (affected, reissued, unaffected) =>
-      `Still affected ${affected}, reissued or migrated ${reissued}, initially unaffected CA ${unaffected}`,
+    compositionSummary: (affected, reissued, unreachable, unaffected) =>
+      `Still affected ${affected}, reissued or migrated ${reissued}${unreachable === null ? "" : `, unreachable ${unreachable}`}, initially unaffected CA ${unaffected}`,
     segments: {
       affected: "Still affected",
       reissued: "Reissued or migrated",
+      unreachable: "Unreachable",
       unaffected: "Initially unaffected CA",
     },
     warningNote: (count) =>
@@ -746,18 +762,20 @@ const en: Messages = {
       `${brand}: ${reissued} of ${total} hosts reissued (${pct})`,
     brandReissued: (reissued, total) => `reissued ${reissued} / ${total}`,
     dailyCaption: "Daily trend",
-    dailySummary: (date, affected, reissued) =>
-      `As of ${date}: ${affected} hosts still affected, ${reissued} hosts reissued`,
+    dailySummary: (date, affected, reissued, unreachable) =>
+      `As of ${date}: ${affected} hosts still affected, ${reissued} hosts reissued${unreachable === null ? "" : `, ${unreachable} hosts unreachable`}`,
     deadlineLabel: "12-19 00:00 JST revocation",
     dailyLegendAffected: "Still affected",
     dailyLegendReissued: "Reissued",
     dailyLegendServed: "Revoked but still served",
+    dailyLegendUnreachable: "Unreachable",
     dailyNoteFirst:
       "This is the first scan. Hosts are rescanned daily at 00:00 JST and one column is added each day.",
     showTable: "Show as table",
     colDate: "Date (JST)",
     colAffected: "Affected",
     colReissued: "Resolved",
+    colUnreachable: "Unreachable",
     colRate: "Resolved rate",
     ratesHeading: "Rates by population",
     ratesLead:
