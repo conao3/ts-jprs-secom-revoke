@@ -57,6 +57,7 @@ type ProbeOutcome = {
   reason: string
   matchedBrand: AffectedBrand | null
   issuerCn: string | null
+  errorCause?: string
 }
 
 type JsonlRecord = {
@@ -67,23 +68,66 @@ type JsonlRecord = {
   cert: { issuerCn: string } | null
 }
 
-const resolver = new Resolver({ timeout: 3500, tries: 2 })
+const primaryResolver = new Resolver({ timeout: 3500, tries: 2 })
+const retryResolver = new Resolver({ timeout: 5000, tries: 3 })
+
+const HELP_TEXT = `Usage: node scripts/run-daily-survey.ts [options]
+
+Options:
+  --concurrency <n>        Pass 1 concurrency (default 180)
+  --timeout <ms>           Pass 1 TLS timeout (default 4000)
+  --retries <n>            Retry passes for hosts that returned "error" (default 1)
+  --retry-concurrency <n>  Retry pass concurrency, clamped to <= --concurrency (default 40)
+  --retry-timeout <ms>     Retry pass TLS timeout (default 10000)
+  --from-jsonl-dir <dir>   Load outcomes from existing JSONL scan results instead of probing
+  --date-jst <YYYY-MM-DD>  Override the snapshot date (JST)
+  --no-update-roster       Do not persist newly resolved hosts to the roster
+  -h, --help               Show this help
+`
+
+function parsePositiveInt(name: string, raw: string | undefined, min: number): number {
+  const n = Number(raw)
+  if (!Number.isInteger(n) || n < min) {
+    throw new Error(`${name} must be an integer >= ${min} (got ${String(raw)})`)
+  }
+  return n
+}
 
 function parseArgs(argv: string[]) {
   let concurrency = 180
   let timeoutMs = 4000
+  let retries = 1
+  let retryConcurrency = 40
+  let retryTimeoutMs = 10000
   let fromJsonlDir = ""
   let dateJstOverride = ""
   let updateRoster = true
+  let help = false
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!
-    if (a === "--concurrency") concurrency = Number(argv[++i]!)
-    else if (a === "--timeout") timeoutMs = Number(argv[++i]!)
+    if (a === "--concurrency") concurrency = parsePositiveInt(a, argv[++i], 1)
+    else if (a === "--timeout") timeoutMs = parsePositiveInt(a, argv[++i], 1)
+    else if (a === "--retries") retries = parsePositiveInt(a, argv[++i], 0)
+    else if (a === "--retry-concurrency") retryConcurrency = parsePositiveInt(a, argv[++i], 1)
+    else if (a === "--retry-timeout") retryTimeoutMs = parsePositiveInt(a, argv[++i], 1)
     else if (a === "--from-jsonl-dir") fromJsonlDir = resolve(argv[++i]!)
     else if (a === "--date-jst") dateJstOverride = argv[++i]!
     else if (a === "--no-update-roster") updateRoster = false
+    else if (a === "-h" || a === "--help") help = true
+    else throw new Error(`Unknown option: ${a}`)
   }
-  return { concurrency, timeoutMs, fromJsonlDir, dateJstOverride, updateRoster }
+  retryConcurrency = Math.min(retryConcurrency, concurrency)
+  return {
+    concurrency,
+    timeoutMs,
+    retries,
+    retryConcurrency,
+    retryTimeoutMs,
+    fromJsonlDir,
+    dateJstOverride,
+    updateRoster,
+    help,
+  }
 }
 
 function currentDateJst(now: Date): string {
@@ -91,7 +135,7 @@ function currentDateJst(now: Date): string {
   return jst.toISOString().slice(0, 10)
 }
 
-async function resolveHost(hostname: string): Promise<string> {
+async function resolveHost(hostname: string, resolver: Resolver): Promise<string> {
   try {
     const ips = await resolver.resolve4(hostname)
     if (ips.length > 0) return ips[0]!
@@ -146,13 +190,24 @@ function fetchPeerDer(ip: string, hostname: string, timeoutMs: number): Promise<
   })
 }
 
+function describeProbeError(err: unknown): string {
+  if (err && typeof err === "object") {
+    const code = (err as { code?: unknown }).code
+    if (typeof code === "string" && code) return code
+  }
+  const message = err instanceof Error ? err.message : String(err)
+  if (message.startsWith("ENOTFOUND")) return "ENOTFOUND"
+  return message.slice(0, 80) || "unknown"
+}
+
 async function probeHost(
   hostname: string,
   loadShard: ShardLoader,
   timeoutMs: number,
+  resolver: Resolver,
 ): Promise<ProbeOutcome> {
   try {
-    const ip = await resolveHost(hostname)
+    const ip = await resolveHost(hostname, resolver)
     const der = await fetchPeerDer(ip, hostname, timeoutMs)
     const cert = await parseX509Der(der)
     const inOfficialList = await lookupSha256InOfficialList(cert.sha256, loadShard)
@@ -163,12 +218,13 @@ async function probeHost(
       matchedBrand: ev.matchedBrand,
       issuerCn: cert.issuerCn,
     }
-  } catch {
+  } catch (err) {
     return {
       status: "error",
       reason: "probe_error",
       matchedBrand: null,
       issuerCn: null,
+      errorCause: describeProbeError(err),
     }
   }
 }
@@ -227,10 +283,10 @@ function aggregateSnapshot(
   scannedAt: string,
 ): SurveySnapshot {
   const statusCounts = { affected: 0, warning: 0, safe: 0, error: 0 }
-  const brands: Record<BrandKey, { affected: number; reissued: number }> = {
-    JPRS: { affected: 0, reissued: 0 },
-    SECOM: { affected: 0, reissued: 0 },
-    "NII UPKI": { affected: 0, reissued: 0 },
+  const brands: Record<BrandKey, { affected: number; reissued: number; error: number }> = {
+    JPRS: { affected: 0, reissued: 0, error: 0 },
+    SECOM: { affected: 0, reissued: 0, error: 0 },
+    "NII UPKI": { affected: 0, reissued: 0, error: 0 },
   }
   const caCounts = new Map<string, number>()
   const combinedHosts: Record<CombinedCategoryKey, number> = {
@@ -274,6 +330,9 @@ function aggregateSnapshot(
       if (out.matchedBrand && out.matchedBrand in brands) {
         brands[out.matchedBrand].reissued += 1
       }
+    } else if (out.status === "error") {
+      const origBrand = CODE_TO_BRAND[roster.hostBrand[i]!]
+      if (origBrand) brands[origBrand].error += 1
     }
   }
 
@@ -386,6 +445,10 @@ function aggregateSnapshot(
 
 async function main() {
   const opts = parseArgs(process.argv.slice(2))
+  if (opts.help) {
+    process.stdout.write(HELP_TEXT)
+    return
+  }
   const roster: Roster = JSON.parse(gunzipSync(readFileSync(ROSTER_PATH)).toString("utf8"))
   const now = new Date()
   const dateJst = opts.dateJstOverride || currentDateJst(now)
@@ -420,20 +483,9 @@ async function main() {
     }
   } else {
     const loadShard = createFsShardLoader(SHARD_DIR)
-    const startedAt = Date.now()
-    let completed = 0
-    let affected = 0
-    let resolved = 0
-    let error = 0
-    console.error(
-      `Scanning ${activeIndices.length} active hosts (skipping ${roster.hosts.length - activeIndices.length} green hosts; concurrency=${opts.concurrency}, timeout=${opts.timeoutMs}ms)...`,
-    )
-    await runWithConcurrency(activeIndices, opts.concurrency, async (idx) => {
-      const host = roster.hosts[idx]!
-      const out = await probeHost(host, loadShard, opts.timeoutMs)
-      completed += 1
+    const recordOutcome = (idx: number, out: ProbeOutcome): void => {
       if (out.status === "safe") {
-        // Once green (reissued after remediation or migrated to an unaffected CA), freeze and remove from future scans!
+        // Once green (reissued after remediation or migrated to an unaffected CA), freeze and remove from future scans.
         const origBrand = CODE_TO_BRAND[roster.hostBrand[idx]!] ?? out.matchedBrand
         roster.hostState[idx] = 1
         if (origBrand) roster.hostBrand[idx] = BRAND_TO_CODE[origBrand]
@@ -443,21 +495,91 @@ async function main() {
           matchedBrand: origBrand,
           issuerCn: out.issuerCn,
         }
-        resolved += 1
         newlyResolved += 1
       } else {
-        if (out.status === "affected") affected += 1
-        else if (out.status === "error") error += 1
         outcomes[idx] = out
       }
+    }
+    const countStatuses = () => {
+      let affected = 0
+      let error = 0
+      for (const idx of activeIndices) {
+        const st = outcomes[idx]?.status
+        if (st === "affected") affected += 1
+        else if (st === "error") error += 1
+      }
+      return { affected, error }
+    }
+
+    const startedAt = Date.now()
+    let completed = 0
+    console.error(
+      `Pass 1: scanning ${activeIndices.length} active hosts (skipping ${roster.hosts.length - activeIndices.length} green hosts; concurrency=${opts.concurrency}, timeout=${opts.timeoutMs}ms)...`,
+    )
+    await runWithConcurrency(activeIndices, opts.concurrency, async (idx) => {
+      recordOutcome(
+        idx,
+        await probeHost(roster.hosts[idx]!, loadShard, opts.timeoutMs, primaryResolver),
+      )
+      completed += 1
       if (completed % 2000 === 0 || completed === activeIndices.length) {
         const sec = ((Date.now() - startedAt) / 1000).toFixed(1)
+        const c = countStatuses()
         console.error(
-          `[${completed}/${activeIndices.length}] (${sec}s) affected=${affected} newly_resolved=${resolved} error=${error}`,
+          `[${completed}/${activeIndices.length}] (${sec}s) affected=${c.affected} newly_resolved=${newlyResolved} error=${c.error}`,
         )
       }
       return null
     })
+
+    for (let pass = 1; pass <= opts.retries; pass++) {
+      const retryIndices = activeIndices.filter((idx) => outcomes[idx]?.status === "error")
+      if (retryIndices.length === 0) break
+      const passStartedAt = Date.now()
+      const resolvedBefore = newlyResolved
+      console.error(
+        `Retry pass ${pass}/${opts.retries}: re-probing ${retryIndices.length} error hosts (concurrency=${opts.retryConcurrency}, timeout=${opts.retryTimeoutMs}ms)...`,
+      )
+      await runWithConcurrency(retryIndices, opts.retryConcurrency, async (idx) => {
+        const out = await probeHost(
+          roster.hosts[idx]!,
+          loadShard,
+          opts.retryTimeoutMs,
+          retryResolver,
+        )
+        // Keep the latest error cause when a retry still fails; otherwise record the recovered outcome.
+        recordOutcome(idx, out)
+        return null
+      })
+      const stillError = retryIndices.filter((idx) => outcomes[idx]?.status === "error").length
+      const sec = ((Date.now() - passStartedAt) / 1000).toFixed(1)
+      console.error(
+        `Retry pass ${pass} done (${sec}s): recovered=${retryIndices.length - stillError} (newly_resolved=${newlyResolved - resolvedBefore}) still_error=${stillError}`,
+      )
+    }
+
+    const causes = new Map<string, number>()
+    for (const idx of activeIndices) {
+      const out = outcomes[idx]
+      if (out?.status !== "error") continue
+      const cause = out.errorCause ?? "unknown"
+      causes.set(cause, (causes.get(cause) ?? 0) + 1)
+    }
+    const final = countStatuses()
+    console.error(
+      `Scan finished: affected=${final.affected} newly_resolved=${newlyResolved} error=${final.error}`,
+    )
+    if (causes.size > 0) {
+      const top = [...causes.entries()].toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      console.error("Remaining error causes:")
+      for (const [cause, count] of top.slice(0, 10)) {
+        console.error(`  ${String(count).padStart(6)}  ${cause}`)
+      }
+      if (top.length > 10) {
+        const rest = top.slice(10).reduce((acc, [, count]) => acc + count, 0)
+        console.error(`  ${String(rest).padStart(6)}  (${top.length - 10} other causes)`)
+      }
+    }
   }
 
   if (opts.updateRoster && newlyResolved > 0) {

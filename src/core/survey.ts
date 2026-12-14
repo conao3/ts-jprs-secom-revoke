@@ -39,6 +39,7 @@ export type CombinedCategoryStats = {
 export type BrandSnapshot = {
   affected: number
   reissued: number
+  error: number
 }
 
 export type CaCountEntry = {
