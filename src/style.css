@@ -1316,6 +1316,17 @@ main {
   font-weight: 500;
   white-space: nowrap;
 }
+.st-ts-count[data-align="start"],
+.st-ts-count[data-align="end"] {
+  transform: none;
+}
+.st-ts-count-label {
+  margin-right: 4px;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 11.5px;
+  font-weight: 400;
+}
 .st-ts-dates {
   position: relative;
   height: 22px;
