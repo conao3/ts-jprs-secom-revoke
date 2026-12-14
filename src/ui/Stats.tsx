@@ -167,11 +167,9 @@ function StatusTiles({ s, dataset }: { s: StatsMessages; dataset: SurveyDataset 
         )}
       </div>
       <div className="st-tile" role="listitem">
-        <span className="st-tile-label">{s.tiles.activeQueue}</span>
-        <strong className="st-tile-value">{fmt(totals.activeQueue)}</strong>
-        <span className="st-tile-sub">
-          {s.tiles.activeQueueSub(fmt(totals.resolvedSkipped), fmt(totals.monitored))}
-        </span>
+        <span className="st-tile-label">{s.tiles.publicHosts}</span>
+        <strong className="st-tile-value">{fmt(totals.monitored)}</strong>
+        <span className="st-tile-sub">{s.tiles.publicHostsSub(fmt(totals.resolvedSkipped))}</span>
       </div>
     </div>
   )
@@ -548,7 +546,7 @@ function DailyChart({ s, dataset }: { s: StatsMessages; dataset: SurveyDataset }
                 <th>{s.colDate}</th>
                 <th className="num">{s.colAffected}</th>
                 <th className="num">{s.colReissued}</th>
-                <th className="num">{s.colQueue}</th>
+                <th className="num">{s.colRate}</th>
               </tr>
             </thead>
             <tbody>
@@ -557,7 +555,12 @@ function DailyChart({ s, dataset }: { s: StatsMessages; dataset: SurveyDataset }
                   <td className="nowrap">{snap.dateJst}</td>
                   <td className="num mono">{fmt(snap.totals.affected)}</td>
                   <td className="num mono">{fmt(snap.totals.reissuedAfterRemediation)}</td>
-                  <td className="num mono">{fmt(snap.totals.activeQueue)}</td>
+                  <td className="num mono">
+                    {percent(
+                      snap.totals.reissuedAfterRemediation,
+                      snap.totals.affected + snap.totals.reissuedAfterRemediation,
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>

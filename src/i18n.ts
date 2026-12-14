@@ -44,8 +44,8 @@ export type StatsMessages = {
     delta: string
     deltaFirst: string
     deltaSub: (previousDate: string) => string
-    activeQueue: string
-    activeQueueSub: (resolved: string, baseline: string) => string
+    publicHosts: string
+    publicHostsSub: (resolved: string) => string
   }
   progressHeading: string
   progressLead: string
@@ -67,7 +67,7 @@ export type StatsMessages = {
   colDate: string
   colAffected: string
   colReissued: string
-  colQueue: string
+  colRate: string
   ratesHeading: string
   ratesLead: string
   ratesCaption: string
@@ -381,7 +381,7 @@ const ja: Messages = {
     heading: "強制失効の影響統計",
     lead: "上場企業と公的機関と大学の公式サイトおよび CT ログから逆引きした公開ホストを毎日スキャンし、強制失効の対象証明書を配信中のホスト数と再発行の進み具合を集計しています。",
     scope: (date) =>
-      `集計統計のみ公開（個別組織とホスト名は非掲載）。最終スキャン: ${date} JST（毎日 03:00 JST 自動更新）`,
+      `集計統計のみ公開（個別組織とホスト名は非掲載）。最終スキャン: ${date} JST（毎日 00:00 JST 自動更新）`,
     tiles: {
       label: "現在の状況",
       affected: "対象証明書を配信中",
@@ -391,9 +391,8 @@ const ja: Messages = {
       delta: "前日からの増減",
       deltaFirst: "初回スキャン",
       deltaSub: (previousDate) => `${previousDate} のスキャンとの差`,
-      activeQueue: "次回スキャン対象",
-      activeQueueSub: (resolved, baseline) =>
-        `公開 ${baseline} 中 ${resolved} 件は確認済みのため除外`,
+      publicHosts: "公開ホスト",
+      publicHostsSub: (resolved) => `対象外と対応済み ${resolved} 件は再スキャン除外`,
     },
     progressHeading: "再発行の進み具合",
     progressLead:
@@ -419,12 +418,12 @@ const ja: Messages = {
     dailyLegendReissued: "再発行済み",
     dailyLegendServed: "失効後も配信中",
     dailyNoteFirst:
-      "初回スキャンの結果です。毎日 03:00 JST に再スキャンし、列が 1 本ずつ増えていきます。",
+      "初回スキャンの結果です。毎日 00:00 JST に再スキャンし、列が 1 本ずつ増えていきます。",
     showTable: "表で見る",
     colDate: "日付 (JST)",
     colAffected: "配信中",
     colReissued: "対応済み",
-    colQueue: "次回スキャン対象",
+    colRate: "対応率",
     ratesHeading: "母集団ごとの影響率",
     ratesLead:
       "母集団ごとに、接続できた公式サイトのうち対象証明書を配信している割合です。数える単位はグループごとに異なります。",
@@ -716,7 +715,7 @@ const en: Messages = {
     heading: "Forced revocation impact statistics",
     lead: "A daily scan of official sites for listed companies, public agencies, and universities plus public hosts discovered via CT logs, counting hosts that still serve affected certificates and tracking reissuance progress.",
     scope: (date) =>
-      `Aggregated statistics only (no individual organizations or hostnames). Last scan: ${date} JST (updated daily at 03:00 JST)`,
+      `Aggregated statistics only (no individual organizations or hostnames). Last scan: ${date} JST (updated daily at 00:00 JST)`,
     tiles: {
       label: "Current status",
       affected: "Still affected",
@@ -726,9 +725,8 @@ const en: Messages = {
       delta: "Change since yesterday",
       deltaFirst: "First scan",
       deltaSub: (previousDate) => `vs scan on ${previousDate}`,
-      activeQueue: "Next scan queue",
-      activeQueueSub: (resolved, baseline) =>
-        `${resolved} of ${baseline} public hosts resolved and excluded`,
+      publicHosts: "Public hosts",
+      publicHostsSub: (resolved) => `${resolved} resolved hosts excluded from rescans`,
     },
     progressHeading: "Remediation progress",
     progressLead:
@@ -755,12 +753,12 @@ const en: Messages = {
     dailyLegendReissued: "Reissued",
     dailyLegendServed: "Revoked but still served",
     dailyNoteFirst:
-      "This is the first scan. Hosts are rescanned daily at 03:00 JST and one column is added each day.",
+      "This is the first scan. Hosts are rescanned daily at 00:00 JST and one column is added each day.",
     showTable: "Show as table",
     colDate: "Date (JST)",
     colAffected: "Affected",
     colReissued: "Resolved",
-    colQueue: "Next scan",
+    colRate: "Resolved rate",
     ratesHeading: "Rates by population",
     ratesLead:
       "Share of reachable official sites in each population that serve an affected certificate. The counting unit differs by group.",

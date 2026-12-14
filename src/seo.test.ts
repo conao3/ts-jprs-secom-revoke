@@ -185,7 +185,7 @@ describe("prerendered pages", () => {
       expect(html, label).toContain(`${latest.dateJst} JST`)
       expect(html, label).toContain(latest.totals.affected.toLocaleString("en-US"))
       expect(html, label).toContain(latest.totals.monitored.toLocaleString("en-US"))
-      expect(html, label).toContain(latest.totals.activeQueue.toLocaleString("en-US"))
+      expect(html, label).toContain(latest.totals.resolvedSkipped.toLocaleString("en-US"))
       if (surveyDataset.snapshots.length < 2) {
         expect(html, label).toContain(route.lang === "ja" ? "初回スキャン" : "First scan")
       }
