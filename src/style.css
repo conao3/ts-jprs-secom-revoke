@@ -92,7 +92,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font: 14px/1.55 var(--sans);
+  font: 16px/1.6 var(--sans);
   font-variant-numeric: tabular-nums;
   -webkit-text-size-adjust: 100%;
 }
@@ -151,7 +151,7 @@ p {
 .dim {
   display: block;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13.5px;
 }
 .nowrap {
   white-space: nowrap;
@@ -181,7 +181,7 @@ header {
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 600;
   letter-spacing: -0.3px;
   white-space: nowrap;
@@ -198,7 +198,7 @@ header {
 }
 .brand-author {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13.5px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -217,7 +217,7 @@ header {
   border-radius: var(--radius);
   background: var(--err-bg);
   color: var(--err);
-  font-size: 12px;
+  font-size: 13px;
   white-space: nowrap;
 }
 .countdown strong {
@@ -238,7 +238,7 @@ header {
   padding: 3px 9px;
   border-radius: 4px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 500;
 }
 .segmented button {
@@ -285,7 +285,7 @@ main {
   border-bottom: 2px solid transparent;
   margin-bottom: -1px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
@@ -304,9 +304,14 @@ main {
 .intro {
   margin-bottom: 16px;
 }
-.intro h1,
+.intro h1 {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.3px;
+}
 .incident h2 {
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 600;
   line-height: 1.4;
   letter-spacing: -0.2px;
@@ -315,12 +320,12 @@ main {
   max-width: 76ch;
   margin-top: 4px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 15px;
 }
 .hint {
   margin-top: 8px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13.5px;
 }
 .hint + .hint {
   margin-top: 4px;
@@ -339,12 +344,12 @@ main {
   align-items: center;
   justify-content: center;
   gap: 7px;
-  height: 34px;
+  height: 36px;
   padding: 0 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
-  font-size: 13px;
+  font-size: 14.5px;
   font-weight: 500;
   white-space: nowrap;
 }
@@ -365,12 +370,12 @@ main {
   background: var(--accent-hover);
 }
 .btn-small {
-  height: 30px;
-  padding: 0 10px;
-  font-size: 12px;
+  height: 32px;
+  padding: 0 12px;
+  font-size: 13.5px;
 }
 .btn kbd {
-  font: 10px var(--sans);
+  font: 11.5px var(--sans);
   opacity: 0.75;
 }
 .spin {
@@ -408,7 +413,7 @@ main {
 .composer-label {
   min-width: 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 500;
 }
 .composer-helpers {
@@ -434,7 +439,7 @@ main {
   background: none;
   outline: none;
   resize: vertical;
-  font-size: 13px;
+  font-size: 14.5px;
   line-height: 1.7;
 }
 .composer-input::placeholder {
@@ -460,7 +465,7 @@ main {
   gap: 9px;
   min-height: 30px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 14px;
   cursor: pointer;
 }
 .check[data-selected] {
@@ -490,7 +495,7 @@ main {
 .notices p {
   margin-top: 8px;
   color: var(--warn);
-  font-size: 12px;
+  font-size: 14px;
 }
 
 /* Results */
@@ -521,7 +526,7 @@ main {
   border: 1px solid transparent;
   border-radius: var(--radius);
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 500;
 }
 .filter button[data-hovered] {
@@ -592,7 +597,7 @@ main {
   border-radius: var(--radius);
   background: var(--subtle);
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -627,18 +632,18 @@ main {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 14px;
+  font-size: 15.5px;
   font-weight: 600;
   text-align: left;
 }
 .result-trigger.mono {
-  font-size: 13px;
+  font-size: 14.5px;
   font-weight: 500;
 }
 .result-sub {
   margin-top: 3px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13.5px;
 }
 .result-issuer {
   min-width: 0;
@@ -657,7 +662,7 @@ main {
   border-radius: 4px;
   background: var(--bg);
   color: var(--ink);
-  font-size: 11px;
+  font-size: 12.5px;
   font-weight: 500;
   line-height: 1.5;
   white-space: nowrap;
@@ -675,12 +680,12 @@ main {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  font-size: 12px;
+  font-size: 13.5px;
   white-space: nowrap;
 }
 .result-date span {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 .chevron {
   color: var(--muted);
@@ -702,7 +707,7 @@ main {
   gap: 8px;
   padding: 2px 0 2px 14px;
   border-left: 3px solid var(--border);
-  font-size: 13px;
+  font-size: 14.5px;
   line-height: 1.65;
 }
 .verdict p {
@@ -722,8 +727,8 @@ main {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px 12px;
-  font-size: 12px;
+  gap: 4px 13.5px;
+  font-size: 13.5px;
 }
 .verdict-error > span,
 .verdict-links > span {
@@ -751,7 +756,7 @@ main {
   grid-template-columns: 132px minmax(0, 1fr);
   gap: 8px 16px;
   margin: 0;
-  font-size: 12px;
+  font-size: 13.5px;
   line-height: 1.6;
 }
 .facts dt {
@@ -797,7 +802,7 @@ main {
 .ct-hits h3 {
   margin-bottom: 8px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 500;
 }
 .ct-hits .table-scroll {
@@ -807,7 +812,7 @@ main {
 .empty {
   padding: 40px 20px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14.5px;
   text-align: center;
 }
 .skeleton-row {
@@ -861,7 +866,7 @@ main {
   padding: 0 8px 0 14px;
   border-bottom: 1px solid var(--term-line);
   color: var(--term-dim);
-  font-size: 11px;
+  font-size: 12.5px;
 }
 .term-title {
   overflow: hidden;
@@ -880,7 +885,7 @@ main {
   padding: 4px 8px;
   border-radius: 4px;
   color: var(--term-fg);
-  font-size: 11px;
+  font-size: 12.5px;
   white-space: nowrap;
 }
 .term-copy[data-hovered] {
@@ -890,7 +895,7 @@ main {
   margin: 0;
   padding: 12px 14px 14px;
   overflow-x: auto;
-  font: 12.5px/1.75 var(--mono);
+  font: 13.5px/1.75 var(--mono);
   outline-offset: -2px;
 }
 .term-body code {
@@ -922,7 +927,7 @@ main {
 .field label,
 .field-label {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 500;
 }
 .field-row {
@@ -937,7 +942,7 @@ main {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--bg);
-  font-size: 13px;
+  font-size: 14.5px;
   outline: none;
 }
 .field-input[data-focused] {
@@ -949,11 +954,11 @@ main {
 }
 .field-note {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12.5px;
 }
 .field-error {
   color: var(--err);
-  font-size: 12px;
+  font-size: 13.5px;
 }
 .lab-verdict {
   display: flex;
@@ -961,7 +966,7 @@ main {
   gap: 8px;
   margin: 20px 0 10px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14.5px;
   font-weight: 600;
 }
 .lab-verdict[data-match="true"] {
@@ -1017,14 +1022,14 @@ main {
 .data-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 14.5px;
 }
 .data-table th {
   padding: 9px 16px;
   border-bottom: 1px solid var(--border);
   background: color-mix(in srgb, var(--subtle) 55%, var(--surface));
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 500;
   text-align: left;
   white-space: nowrap;
@@ -1073,9 +1078,9 @@ main {
 }
 .st-lead {
   max-width: 76ch;
-  margin-bottom: 14px;
+  margin-bottom: 15px;
   color: var(--muted);
-  font-size: 14px;
+  font-size: 15px;
 }
 .st-muted {
   color: var(--muted);
@@ -1101,7 +1106,7 @@ main {
 }
 .st-tile-label {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
 }
 .st-tile-value {
@@ -1134,7 +1139,7 @@ main {
 }
 .st-tile-sub {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 13.5px;
 }
 .st-stack {
   display: grid;
@@ -1217,7 +1222,7 @@ main {
   padding: 0;
   list-style: none;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14px;
 }
 .st-legend-top {
   margin: 0 0 8px;
@@ -1380,7 +1385,7 @@ main {
   padding: 4px 0;
 }
 .st-rate-label {
-  font-size: 14px;
+  font-size: 15px;
 }
 .st-rate-row[data-strong] .st-rate-label {
   font-weight: 600;
@@ -1478,7 +1483,7 @@ main {
   margin: 0;
   padding-left: 18px;
   color: var(--muted);
-  font-size: 14px;
+  font-size: 14.5px;
 }
 .st-caveats li + li {
   margin-top: 4px;
@@ -1592,7 +1597,7 @@ footer {
   object-fit: cover;
 }
 .footer-name {
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
   line-height: 1.4;
 }
@@ -1600,7 +1605,7 @@ footer {
   max-width: 64ch;
   margin-top: 2px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14.5px;
   line-height: 1.65;
 }
 .footer-links {
@@ -1618,7 +1623,7 @@ footer {
   border-radius: 999px;
   background: var(--surface);
   color: var(--ink);
-  font-size: 12.5px;
+  font-size: 14px;
   font-weight: 500;
   white-space: nowrap;
   transition:
@@ -1655,7 +1660,7 @@ footer {
 }
 .footer-writeup {
   color: var(--ink);
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
   line-height: 1.55;
   text-decoration: underline;
@@ -1677,7 +1682,7 @@ footer {
 .footer-writeup-summary {
   margin-top: 6px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14.5px;
   line-height: 1.65;
 }
 .footer-sources {
@@ -1687,7 +1692,7 @@ footer {
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 13px;
+  font-size: 14.5px;
 }
 .footer-sources a {
   text-decoration: underline;
@@ -1764,7 +1769,7 @@ footer {
   }
   .brand {
     gap: 6px;
-    font-size: 14px;
+    font-size: 15px;
   }
   .brand svg {
     width: 16px;
@@ -1772,7 +1777,7 @@ footer {
   }
   .countdown {
     padding: 3px 6px;
-    font-size: 10.5px;
+    font-size: 11.5px;
   }
   .lang-switch a {
     padding: 3px 6px;
@@ -1784,9 +1789,11 @@ footer {
     width: 100%;
     margin-left: -8px;
   }
-  .intro h1,
+  .intro h1 {
+    font-size: 19px;
+  }
   .incident h2 {
-    font-size: 16px;
+    font-size: 18px;
   }
   .field-input {
     width: 100%;
@@ -1796,7 +1803,7 @@ footer {
     width: 100%;
   }
   .term-body {
-    font-size: 11.5px;
+    font-size: 12.5px;
   }
   .ca-table {
     min-width: 520px;
