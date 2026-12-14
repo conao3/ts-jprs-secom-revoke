@@ -139,19 +139,17 @@ function StatusTiles({ s, dataset }: { s: StatsMessages; dataset: SurveyDataset 
         <span className="st-tile-label">{s.tiles.affected}</span>
         <strong className="st-tile-value" data-tone="err">
           {fmt(totals.affected)}
+          <span className="st-tile-pct">({percent(totals.affected, needing)})</span>
         </strong>
-        <span className="st-tile-sub">
-          {s.tiles.affectedSub(percent(totals.affected, totals.reachable), fmt(totals.reachable))}
-        </span>
+        <span className="st-tile-sub">{s.tiles.affectedSub(fmt(needing))}</span>
       </div>
       <div className="st-tile" role="listitem">
         <span className="st-tile-label">{s.tiles.reissued}</span>
         <strong className="st-tile-value" data-tone="ok">
           {fmt(totals.reissuedAfterRemediation)}
+          <span className="st-tile-pct">({percent(totals.reissuedAfterRemediation, needing)})</span>
         </strong>
-        <span className="st-tile-sub">
-          {s.tiles.reissuedSub(percent(totals.reissuedAfterRemediation, needing), fmt(needing))}
-        </span>
+        <span className="st-tile-sub">{s.tiles.reissuedSub(fmt(needing))}</span>
       </div>
       <div className="st-tile" role="listitem">
         <span className="st-tile-label">{s.tiles.delta}</span>
