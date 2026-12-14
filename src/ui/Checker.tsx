@@ -4,13 +4,14 @@ import {
   Button,
   Checkbox,
   Label,
+  Link,
   TextArea,
   TextField,
   ToggleButton,
   ToggleButtonGroup,
 } from "react-aria-components"
 import type { CheckResultItem } from "../core/checker.ts"
-import type { VerdictStatus } from "../core/revocation-rules.ts"
+import { INCIDENT_REFERENCES, type VerdictStatus } from "../core/revocation-rules.ts"
 import type { Messages } from "../i18n.ts"
 import { ResultRow } from "./ResultRow.tsx"
 import { buildCsv, MAX_TARGETS, runCheck, type CheckRun } from "./run-check.ts"
@@ -214,6 +215,13 @@ export function Checker({ t, state }: { t: Messages; state: CheckerState }) {
         </div>
       </div>
       <p className="hint">{t.check.hint}</p>
+      <p className="hint">
+        {t.check.dataNote.before}
+        <Link href={INCIDENT_REFERENCES.bugzillaMain} target="_blank" rel="noopener">
+          {t.check.dataNote.link}
+        </Link>
+        {t.check.dataNote.after}
+      </p>
       <div className="notices" role="status">
         {emptyNotice && <p>{t.check.emptyInput}</p>}
         {run && run.dropped > 0 && <p>{t.check.dropped(run.dropped, MAX_TARGETS)}</p>}

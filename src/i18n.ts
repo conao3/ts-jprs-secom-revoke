@@ -31,6 +31,7 @@ export type Messages = {
     inputLabel: string
     placeholder: string
     hint: string
+    dataNote: { before: string; link: string; after: string }
     includeCt: string
     insertSample: string
     clear: string
@@ -114,13 +115,10 @@ export type Messages = {
     timeline: TimelineEntry[]
   }
   sources: Record<TimelineSource, string>
-  footer: string
   byAuthor: string
   author: {
-    writeupEyebrow: string
     writeupTitle: string
     writeupSummary: string
-    writeupCta: string
     writeupHref: string
     name: string
     bio: string
@@ -150,10 +148,15 @@ const ja: Messages = {
   check: {
     heading: "証明書が 12/19 強制失効の対象か確認する",
     lead: "SECOM Trust Systems / JPRS / NII UPKI の対象 CA が発行した証明書かを、ホスト名、PEM、SHA-256 からまとめて判定します。",
-    inputLabel: "確認する対象（ホスト名、URL、SHA-256、PEM）",
+    inputLabel: "確認する対象",
     placeholder:
       "example.jp\nhttps://www.example.ac.jp:8443/\n9F:86:D0:81:…（SHA-256 フィンガープリント）\n-----BEGIN CERTIFICATE-----",
     hint: "ホスト名と URL は 1 行に 1 件、最大 30 件。PEM と SHA-256 はブラウザ内で照合し、サーバーへ送信しません。",
+    dataNote: {
+      before: "",
+      link: "Bugzilla #2096366",
+      after: " 添付の TLS.zip（SHA-256 フィンガープリント 152,917 件）と照合します。",
+    },
     includeCt: "CT ログ (crt.sh) も確認する（CDN やプロキシの背後にあるオリジン証明書向け）",
     insertSample: "実在ホストの例を入力",
     clear: "クリア",
@@ -296,18 +299,15 @@ const ja: Messages = {
     nii: "NII UPKI",
     jprs: "JPRS",
   },
-  footer: "照合データ: Bugzilla #2096366 添付の TLS.zip（SHA-256 フィンガープリント 152,917 件）",
   byAuthor: "by conao3",
   author: {
-    writeupEyebrow: "技術解説記事",
     writeupTitle:
       "JPRSとセコム証明書の強制失効をまとめて確認できるjprs-secom-revokeをTypeScriptで作った",
     writeupSummary:
       "openssl なしで TLS 1.2 ハンドシェイクを解析する Cloudflare Workers の実装と、OpenJDK SHA1PRNG の再現手順を詳しく解説しています。",
-    writeupCta: "記事を読む",
     writeupHref: "https://s.conao3.com/blog/2026/a4d49c",
-    name: "山下 直哉 (conao3)",
-    bio: "バックエンドと Web 開発を中心に、OSS や開発ツールを制作しています。ほかの公開ツールや技術記事、活動実績はこちらからご覧いただけます。",
+    name: "conao3",
+    bio: "バックエンドと Web 開発を中心に、OSS や開発ツールを制作しています。",
     linksLabel: "作者の活動リンク",
     links: {
       blog: "ブログ (Conao3 Notes)",
@@ -334,10 +334,15 @@ const en: Messages = {
   check: {
     heading: "Check certificates against the Dec 19 forced revocation",
     lead: "Find out in one batch whether certificates were issued by the affected SECOM Trust Systems / JPRS / NII UPKI CAs, from hostnames, PEM or SHA-256.",
-    inputLabel: "Targets (hostnames, URLs, SHA-256, PEM)",
+    inputLabel: "Targets",
     placeholder:
       "example.jp\nhttps://www.example.ac.jp:8443/\n9F:86:D0:81:… (SHA-256 fingerprint)\n-----BEGIN CERTIFICATE-----",
     hint: "One hostname or URL per line, up to 30. PEM and SHA-256 are matched in your browser and never sent to the server.",
+    dataNote: {
+      before: "Matched against TLS.zip attached to ",
+      link: "Bugzilla #2096366",
+      after: " (152,917 SHA-256 fingerprints).",
+    },
     includeCt: "Also check CT logs (crt.sh) for origin certs behind CDN/proxy",
     insertSample: "Insert sample hosts",
     clear: "Clear",
@@ -484,18 +489,15 @@ const en: Messages = {
     nii: "NII UPKI",
     jprs: "JPRS",
   },
-  footer: "Match data: TLS.zip attached to Bugzilla #2096366 (152,917 SHA-256 fingerprints)",
   byAuthor: "by conao3",
   author: {
-    writeupEyebrow: "Technical write-up",
     writeupTitle:
       "Building jprs-secom-revoke: a TypeScript batch checker and SHA1PRNG lab for the Dec 19 forced revocation",
     writeupSummary:
       "How the pure TypeScript TLS 1.2 handshake probe works on Cloudflare Workers without openssl, and how OpenJDK SHA1PRNG serial numbers are reproduced.",
-    writeupCta: "Read article",
     writeupHref: "https://s.conao3.com/blog/2026/97c448",
-    name: "Naoya Yamashita (conao3)",
-    bio: "Software engineer building backend services, web apps, and open-source tools. Explore my blog, portfolio, other public tools, and OSS work below.",
+    name: "conao3",
+    bio: "Software engineer building backend services, web apps, and open-source tools.",
     linksLabel: "Author links",
     links: {
       blog: "Blog (Conao3 Notes)",

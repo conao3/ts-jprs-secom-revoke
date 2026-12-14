@@ -1,13 +1,13 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react"
 import { ShieldCheck } from "lucide-react"
 import { Link } from "react-aria-components"
-import { INCIDENT_REFERENCES, REVOCATION_START_UTC } from "./core/revocation-rules.ts"
+import { REVOCATION_START_UTC } from "./core/revocation-rules.ts"
 import { MESSAGES, type Messages } from "./i18n.ts"
 import { pageMeta, parseRoute, routePath, TAB_IDS, type Route } from "./seo.ts"
 import { Checker, useCheckerState } from "./ui/Checker.tsx"
+import { Footer } from "./ui/Footer.tsx"
 import { CUTOFF_LABELS } from "./ui/format.ts"
 import { Incident } from "./ui/Incident.tsx"
-import { AuthorCard } from "./ui/AuthorCard.tsx"
 import { Sha1PrngLab } from "./ui/Sha1PrngLab.tsx"
 import { GithubIcon } from "./ui/shared.tsx"
 
@@ -36,7 +36,7 @@ function Countdown({ t }: { t: Messages }) {
     <span className="countdown" role="timer" title={CUTOFF_LABELS.revocation}>
       <span className="countdown-label">{t.countdownLabel}</span>
       {remaining === null ? (
-        <strong>{CUTOFF_LABELS.revocation}</strong>
+        <strong>-{t.days} --:--:--</strong>
       ) : (
         <strong>
           {Math.floor(remaining / 86400)}
@@ -169,20 +169,8 @@ export function App({ initialPath }: { initialPath: string }) {
           {route.tab === "lab" && <Sha1PrngLab t={t} />}
           {route.tab === "incident" && <Incident t={t} />}
         </div>
-        <AuthorCard t={t} />
       </main>
-      <footer>
-        <span>{t.footer}</span>
-        <Link href={INCIDENT_REFERENCES.bugzillaMain} target="_blank" rel="noopener">
-          {t.sources.main}
-        </Link>
-        <Link href={INCIDENT_REFERENCES.bugzillaDelayed} target="_blank" rel="noopener">
-          {t.sources.delayed}
-        </Link>
-        <Link href="https://github.com/conao3/ts-jprs-secom-revoke" target="_blank" rel="noopener">
-          {t.sourceLicense}
-        </Link>
-      </footer>
+      <Footer t={t} />
     </>
   )
 }

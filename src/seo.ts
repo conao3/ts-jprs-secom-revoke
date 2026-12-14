@@ -107,8 +107,7 @@ const AUTHOR_ID = `${SITE_ORIGIN}/#author`
 const AUTHOR = {
   "@type": "Person",
   "@id": AUTHOR_ID,
-  name: "Naoya Yamashita",
-  alternateName: "conao3",
+  name: "conao3",
   url: "https://s.conao3.com/en/portfolio/",
   image: "https://s.conao3.com/assets/icon.jpg",
   jobTitle: "Software Engineer",
@@ -206,7 +205,7 @@ export function renderHead(route: Route): string {
   return [
     `<title>${escapeAttr(meta.title)}</title>`,
     named("description", meta.description),
-    named("author", "conao3 (Naoya Yamashita)"),
+    named("author", "conao3"),
     tag("link", { rel: "canonical", href: meta.url }),
     ...meta.alternates.map(({ hreflang, href }) =>
       tag("link", { rel: "alternate", hreflang, href }),

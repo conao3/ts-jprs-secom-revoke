@@ -96,6 +96,11 @@ body {
   font-variant-numeric: tabular-nums;
   -webkit-text-size-adjust: 100%;
 }
+#root {
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+}
 button,
 input,
 textarea {
@@ -217,6 +222,7 @@ header {
 }
 .countdown strong {
   font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
   font-weight: 500;
 }
 .lang-switch,
@@ -260,8 +266,10 @@ header {
 
 /* Layout and tabs */
 main {
+  flex: 1;
+  width: 100%;
   max-width: 1128px;
-  margin: auto;
+  margin: 0 auto;
   padding: 0 28px 56px;
   min-width: 0;
 }
@@ -313,6 +321,16 @@ main {
   margin-top: 8px;
   color: var(--muted);
   font-size: 12px;
+}
+.hint + .hint {
+  margin-top: 4px;
+}
+.hint a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.hint a[data-hovered] {
+  color: var(--accent);
 }
 
 /* Buttons */
@@ -1035,98 +1053,65 @@ main {
   white-space: nowrap;
 }
 
-/* Author card */
-.author-card {
-  margin-top: 36px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface);
-  overflow: clip;
+@media (max-width: 720px) {
+  .brand-author {
+    display: none;
+  }
 }
-.author-writeup {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 20px;
-  padding: 20px 24px;
-  border-left: 3px solid var(--accent);
-  transition: background-color 0.15s;
+@media (max-width: 600px) {
+  .countdown-label {
+    display: none;
+  }
 }
-.author-writeup[data-hovered] {
-  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
-}
-.author-eyebrow {
-  color: var(--accent);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.6px;
-  text-transform: uppercase;
-}
-.author-writeup-title {
-  display: block;
-  margin-top: 6px;
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 1.5;
-  letter-spacing: -0.2px;
-}
-.author-writeup[data-hovered] .author-writeup-title {
-  text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, var(--accent) 50%, transparent);
-  text-underline-offset: 4px;
-}
-.author-writeup-summary {
-  display: block;
-  max-width: 76ch;
-  margin-top: 6px;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.65;
-}
-.author-cta {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--accent);
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.author-profile {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
-  padding: 20px 24px 22px;
+
+/* Site footer */
+footer {
+  width: 100%;
   border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--subtle) 65%, var(--bg));
 }
-.author-avatar {
-  width: 48px;
-  height: 48px;
+.footer-inner {
+  max-width: 1128px;
+  margin: auto;
+  padding: 36px 28px 32px;
+}
+.footer-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 32px 48px;
+}
+.footer-profile {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.footer-avatar {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   border: 1px solid var(--border);
   object-fit: cover;
 }
-.author-name {
+.footer-name {
   font-size: 15px;
   font-weight: 600;
   line-height: 1.4;
 }
-.author-bio {
-  max-width: 76ch;
-  margin-top: 4px;
+.footer-bio {
+  max-width: 64ch;
+  margin-top: 2px;
   color: var(--muted);
   font-size: 13px;
   line-height: 1.65;
 }
-.author-links {
-  grid-column: 2;
+.footer-links {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: -2px;
+  margin-top: 16px;
 }
-.author-link {
+.footer-link {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1143,77 +1128,86 @@ main {
     background-color 0.15s,
     color 0.15s;
 }
-.author-link svg {
+.footer-link svg {
   color: var(--muted);
   flex-shrink: 0;
 }
-.author-link[data-hovered] {
+.footer-link[data-hovered] {
   border-color: var(--accent);
   color: var(--accent);
 }
-.author-link[data-hovered] svg {
+.footer-link[data-hovered] svg {
   color: var(--accent);
 }
-.author-link-primary {
+.footer-link-primary {
   border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
   background: color-mix(in srgb, var(--accent) 8%, var(--surface));
   font-weight: 600;
 }
-.author-link-primary svg {
+.footer-link-primary svg {
   color: var(--accent);
 }
-.author-link-primary[data-hovered] {
+.footer-link-primary[data-hovered] {
   background: color-mix(in srgb, var(--accent) 14%, var(--surface));
 }
-@media (max-width: 640px) {
-  .brand-author {
-    display: none;
-  }
-  .author-writeup {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
-    padding: 18px 16px;
-  }
-  .author-writeup-title {
-    font-size: 15px;
-  }
-  .author-profile {
-    gap: 12px;
-    padding: 18px 16px 20px;
-  }
-  .author-avatar {
-    width: 40px;
-    height: 40px;
-  }
-  .author-links {
-    grid-column: 1 / -1;
-    margin-top: 2px;
-  }
+.footer-resources {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
 }
-
-footer {
+.footer-writeup {
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.55;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+  transition: color 0.15s;
+}
+.footer-writeup svg {
+  display: inline-block;
+  margin-left: 4px;
+  color: var(--accent);
+  vertical-align: -3px;
+}
+.footer-writeup[data-hovered] {
+  color: var(--accent);
+  text-decoration-color: var(--accent);
+}
+.footer-writeup-summary {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.65;
+}
+.footer-sources {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 16px;
-  max-width: 1128px;
-  margin: auto;
-  padding: 18px 28px 32px;
-  border-top: 1px solid var(--border);
-  color: var(--muted);
-  font-size: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
 }
-footer a {
+.footer-sources a {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-footer a[data-hovered] {
+.footer-sources a[data-hovered] {
   color: var(--accent);
+}
+@media (max-width: 760px) {
+  .footer-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media (max-width: 860px) {
   .header-inner,
   main,
-  footer {
+  .footer-inner {
     padding-left: 16px;
     padding-right: 16px;
   }
@@ -1281,9 +1275,6 @@ footer a[data-hovered] {
   .countdown {
     padding: 3px 6px;
     font-size: 10.5px;
-  }
-  .countdown-label {
-    display: none;
   }
   .lang-switch a {
     padding: 3px 6px;

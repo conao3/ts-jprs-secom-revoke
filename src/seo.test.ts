@@ -186,8 +186,25 @@ describe("prerendered pages", () => {
       ]) {
         expect(html, `${label} ${href}`).toContain(href)
       }
-      expect(html, label).toContain('class="author-card"')
-      expect(html, label).toContain('src="/icon.jpg"')
+      const footer = /<footer[^>]*>([\s\S]*?)<\/footer>/.exec(html)?.[1] ?? ""
+      expect(html.match(/<footer[\s>]/g), label).toHaveLength(1)
+      for (const href of [
+        `href="https://s.conao3.com/"`,
+        `href="https://s.conao3.com/${route.lang}/portfolio/"`,
+        `href="https://s.conao3.com/sites/"`,
+        `href="https://s.conao3.com/${route.lang}/contributions/"`,
+        `href="https://github.com/conao3"`,
+        `href="https://x.com/conao_3"`,
+        `href="${writeup}"`,
+        `href="https://bugzilla.mozilla.org/show_bug.cgi?id=2096366"`,
+        `href="https://github.com/conao3/ts-jprs-secom-revoke"`,
+      ]) {
+        expect(footer, `${label} footer ${href}`).toContain(href)
+      }
+      expect(footer, label).toContain('src="/icon.jpg"')
+      expect(html.slice(html.indexOf("<main"), html.indexOf("</main>")), label).not.toContain(
+        "/icon.jpg",
+      )
       expect(html.match(/<h1[\s>]/g), label).toHaveLength(1)
     }
   })
@@ -201,7 +218,7 @@ describe("prerendered pages", () => {
       "src/seo.ts",
       "src/i18n.ts",
       "src/ui/Sha1PrngLab.tsx",
-      "src/ui/AuthorCard.tsx",
+      "src/ui/Footer.tsx",
       "src/cli.ts",
     ]
     for (const rel of files) {
