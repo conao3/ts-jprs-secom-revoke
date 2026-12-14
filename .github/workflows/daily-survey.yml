@@ -1,7 +1,5 @@
 name: Daily Survey
 on:
-  schedule:
-    - cron: "0 15 * * *"
   workflow_dispatch:
 permissions:
   contents: write

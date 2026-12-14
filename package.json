@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@10.34.7",
+  "packageManager": "pnpm@12.9.0",
   "engines": {
     "node": ">=22.18.0"
   },
@@ -17,7 +17,7 @@
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.5",
-    "lucide-react": "^1.88.0",
+    "lucide-react": "^1.91.0",
     "react": "^19.3.1",
     "react-aria-components": "^1.23.0",
     "react-dom": "^19.3.1",
@@ -26,11 +26,11 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261210.1",
-    "@types/node": "^24.10.0",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "vite-plus": "1.6.0",
-    "wrangler": "4.171.0"
+    "wrangler": "4.173.1"
   }
 }

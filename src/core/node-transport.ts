@@ -41,7 +41,8 @@ export const nodeTcpConnector: TcpConnector = (hostname, port, timeoutMs) =>
     })
 
     socket.on("data", (buf) => {
-      const copy = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength).slice()
+      const raw = typeof buf === "string" ? Buffer.from(buf) : buf
+      const copy = new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength).slice()
       if (waitingResolve) {
         const res = waitingResolve
         waitingResolve = null
