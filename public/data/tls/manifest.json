@@ -1,0 +1,25 @@
+{
+  "sourceUrl": "https://bugzilla.mozilla.org/attachment.cgi?id=9697840",
+  "bugUrl": "https://bugzilla.mozilla.org/show_bug.cgi?id=2096366",
+  "totalFingerprints": 152917,
+  "shards": 16,
+  "totalBytes": 4893344,
+  "shardCounts": {
+    "0": 9580,
+    "1": 9560,
+    "2": 9422,
+    "3": 9481,
+    "4": 9377,
+    "5": 9472,
+    "6": 9494,
+    "7": 9685,
+    "8": 9505,
+    "9": 9509,
+    "a": 9620,
+    "b": 9573,
+    "c": 9599,
+    "d": 9640,
+    "e": 9662,
+    "f": 9738
+  }
+}

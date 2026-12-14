@@ -1,0 +1,20 @@
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  X-Frame-Options: DENY
+  Link: <https://jprs-secom-revoke.conao3.com/sitemap.xml>; rel="sitemap"; type="application/xml", <https://jprs-secom-revoke.conao3.com/llms.txt>; rel="describedby"; type="text/plain"
+
+/llms.txt
+  Content-Type: text/plain; charset=utf-8
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/og/*
+  Cache-Control: public, max-age=3600, stale-while-revalidate=604800
+
+/data/tls/*
+  Cache-Control: public, max-age=86400

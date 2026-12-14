@@ -1,0 +1,103 @@
+import net from "node:net"
+import { readFile } from "node:fs/promises"
+import { join } from "node:path"
+import type { ShardLoader } from "./sha256-index.ts"
+import type { TcpConnection, TcpConnector } from "./tls-probe.ts"
+
+export const nodeTcpConnector: TcpConnector = (hostname, port, timeoutMs) =>
+  new Promise<TcpConnection>((resolve, reject) => {
+    const socket = net.createConnection({ host: hostname, port })
+    const chunks: Uint8Array[] = []
+    let ended = false
+    let socketError: Error | null = null
+    let waitingResolve: ((value: Uint8Array | null) => void) | null = null
+    let waitingReject: ((err: Error) => void) | null = null
+
+    const timer = setTimeout(() => {
+      socket.destroy(new Error(`TCP connection timed out after ${timeoutMs}ms`))
+    }, timeoutMs)
+
+    socket.once("connect", () => {
+      clearTimeout(timer)
+      resolve({
+        write: (data) =>
+          new Promise<void>((res, rej) => {
+            socket.write(data, (err) => (err ? rej(err) : res()))
+          }),
+        read: () => {
+          if (chunks.length > 0) return Promise.resolve(chunks.shift()!)
+          if (socketError) return Promise.reject(socketError)
+          if (ended) return Promise.resolve(null)
+          return new Promise<Uint8Array | null>((res, rej) => {
+            waitingResolve = res
+            waitingReject = rej
+          })
+        },
+        close: () => {
+          socket.destroy()
+          return Promise.resolve()
+        },
+      })
+    })
+
+    socket.on("data", (buf) => {
+      const copy = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength).slice()
+      if (waitingResolve) {
+        const res = waitingResolve
+        waitingResolve = null
+        waitingReject = null
+        res(copy)
+      } else {
+        chunks.push(copy)
+      }
+    })
+
+    socket.on("end", () => {
+      ended = true
+      if (waitingResolve) {
+        const res = waitingResolve
+        waitingResolve = null
+        waitingReject = null
+        res(null)
+      }
+    })
+
+    socket.on("close", () => {
+      ended = true
+      if (waitingResolve) {
+        const res = waitingResolve
+        waitingResolve = null
+        waitingReject = null
+        res(null)
+      }
+    })
+
+    socket.once("error", (err) => {
+      clearTimeout(timer)
+      socketError = err
+      if (waitingReject) {
+        const rej = waitingReject
+        waitingResolve = null
+        waitingReject = null
+        rej(err)
+      } else {
+        reject(err)
+      }
+    })
+  })
+
+export function createFsShardLoader(baseDir: string): ShardLoader {
+  const cache = new Map<string, Uint8Array>()
+  return async (shardChar) => {
+    const cached = cache.get(shardChar)
+    if (cached) return cached
+    try {
+      const data = await readFile(join(baseDir, `${shardChar}.bin`))
+      const bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+      cache.set(shardChar, bytes)
+      return bytes
+    } catch {
+      return null
+    }
+  }
+}

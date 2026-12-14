@@ -1,0 +1,36 @@
+name: Deploy
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: cachix/install-nix-action@v32.1.0
+      - run: nix develop --command pnpm install --frozen-lockfile
+      - run: nix develop --command pnpm run build:index
+      - run: nix develop --command pnpm exec vp run check
+      - run: nix develop --command pnpm run build
+      - name: Update deploy branch
+        run: |
+          SOURCE_SHA="$(git rev-parse --short HEAD)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f public/data/tls/*.bin public/data/tls/manifest.json
+          TREE="$(git write-tree)"
+          if git fetch origin deploy 2>/dev/null; then
+            PARENT="$(git rev-parse FETCH_HEAD)"
+            COMMIT="$(git commit-tree "$TREE" -p "$PARENT" -m "Deploy site for ${SOURCE_SHA}")"
+          else
+            COMMIT="$(git commit-tree "$TREE" -m "Deploy site for ${SOURCE_SHA}")"
+          fi
+          git push origin "${COMMIT}:refs/heads/deploy"

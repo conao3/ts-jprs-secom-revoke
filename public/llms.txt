@@ -1,0 +1,41 @@
+# jprs-secom-revoke
+
+> Free web app and CLI that checks whether TLS and S/MIME certificates are affected by the forced revocation of certificates issued by SECOM Trust Systems, JPRS, and NII UPKI issuing CAs, starting 2026-12-19 00:00 JST (2026-12-18T15:00:00Z). The incident is tracked in Mozilla Bugzilla #2096366 and #2104473. Available in Japanese (default) and English.
+
+Use this site when you need to:
+
+- Check whether a public hostname serves a certificate that will be revoked (up to 30 hosts per request).
+- Check a PEM certificate or SHA-256 fingerprint against the 152,917 fingerprints in the official TLS.zip list attached to Bugzilla #2096366. PEM and SHA-256 checks run entirely in the browser.
+- Look up the 13 affected TLS issuing CAs and 2 affected S/MIME issuing CAs, their remediation cutoffs, and the incident timeline.
+- Understand why the serial numbers were predictable: OpenJDK SHA1PRNG seeded with the CA startup time, reproduced bit-exactly in the browser.
+
+A certificate is affected when it was issued by one of the listed CAs before the remediation cutoff (TLS: 2026-11-05T10:57:00Z, S/MIME: 2026-11-05T13:00:00Z) or appears in the official TLS.zip list. Affected certificates must be reissued before revocation starts.
+
+## Pages (Japanese)
+
+- [証明書強制失効チェッカー](https://jprs-secom-revoke.conao3.com/): Batch checker for hostnames, PEM certificates, and SHA-256 fingerprints.
+- [Java SHA1PRNG シリアル番号再現ラボ](https://jprs-secom-revoke.conao3.com/lab/): Reproduces startup-time-seeded SHA1PRNG serial numbers.
+- [対象 CA 一覧と経緯](https://jprs-secom-revoke.conao3.com/incident/): Affected CAs, remediation cutoffs, and timeline with primary sources.
+
+## Pages (English)
+
+- [Forced Certificate Revocation Checker](https://jprs-secom-revoke.conao3.com/en/): Batch checker for hostnames, PEM certificates, and SHA-256 fingerprints.
+- [OpenJDK SHA1PRNG Serial Number Lab](https://jprs-secom-revoke.conao3.com/en/lab/): Reproduces startup-time-seeded SHA1PRNG serial numbers.
+- [Affected CAs & Timeline](https://jprs-secom-revoke.conao3.com/en/incident/): Affected CAs, remediation cutoffs, and timeline with primary sources.
+
+## API
+
+- `POST https://jprs-secom-revoke.conao3.com/api/check`: JSON body `{"targets": ["example.jp", "example.com:8443"], "includeCt": false}` with 1 to 30 hostnames (optionally `host:port`) or SHA-256 fingerprints. Returns `{"results": [...], "checkedAt": "..."}` with a verdict (`affected`, `warning`, `safe`, `error`) and certificate details for each target. Private and internal hosts are rejected; use the CLI for those.
+- `GET https://jprs-secom-revoke.conao3.com/api/health`: Returns `{"ok": true}`.
+
+## Write-ups
+
+- [解説記事 (Japanese)](https://s.conao3.com/blog/2026/a4d49c)
+- [Write-up (English)](https://s.conao3.com/blog/2026/97c448)
+
+## Sources
+
+- [Mozilla Bugzilla #2096366](https://bugzilla.mozilla.org/show_bug.cgi?id=2096366): Main incident and official TLS.zip list.
+- [Mozilla Bugzilla #2104473](https://bugzilla.mozilla.org/show_bug.cgi?id=2104473): Delayed revocation.
+- [Source code (GitHub, Apache-2.0)](https://github.com/conao3/ts-jprs-secom-revoke): Web app, Cloudflare Worker, and Node CLI for internal hosts.
+- [Sitemap](https://jprs-secom-revoke.conao3.com/sitemap.xml)

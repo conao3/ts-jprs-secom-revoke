@@ -1,0 +1,59 @@
+# jprs-secom-revoke
+
+Batch TLS and S/MIME certificate revocation checker for the 2026-12-19 SECOM Trust Systems / JPRS / NII UPKI forced revocation incident ([Mozilla Bugzilla #2096366](https://bugzilla.mozilla.org/show_bug.cgi?id=2096366), [Bug #2104473](https://bugzilla.mozilla.org/show_bug.cgi?id=2104473)).
+
+- **Web App:** https://jprs-secom-revoke.conao3.com
+- **License:** Apache-2.0
+
+## Problem and Solution
+
+SECOM Trust Systems operated issuing CAs whose serial-number generator seeded Java `SHA1PRNG` with a time-dependent value derived from CA startup time. Following Mozilla's determination on 2026-12-11, 141,218 valid TLS certificates (plus 1,961 S/MIME certificates) issued before `2026-11-05T10:57:00Z` across 13 JPRS, SECOM, and NII UPKI issuing CAs are scheduled for forced revocation starting 2026-12-19 00:00 JST.
+
+Running `openssl s_client` by hand across dozens of domains and cross-checking issuer names, cutoffs, and the 152,917-line `TLS.zip` list attached to Bugzilla #2096366 is error-prone. `jprs-secom-revoke` checks up to 30 public hosts at once from Cloudflare Workers (or unlimited internal hosts from the local CLI), verifies PEM certificates and SHA-256 fingerprints entirely client-side in the browser, and includes an OpenJDK-exact `SHA1PRNG` reproducibility lab.
+
+### Run Locally (CLI)
+
+```bash
+pnpm install && pnpm run build:index
+node src/cli.ts check --targets jprs.jp certs.nii.ac.jp www.secomtrust.net github.com --output text
+```
+
+### Example Output
+
+```text
+AFFECTED jprs.jp                          JPRS OV RSA CA 2024 G1                       2026-09-07T06:43:35Z (official_list_match)
+SAFE     certs.nii.ac.jp                  NII Open Domain CA - G8 RSA                  2026-11-11T15:04:48Z (reissued_after_remediation)
+SAFE     www.secomtrust.net               SECOM Passport for Web EV RSA CA 2024        2026-09-04T03:16:11Z (unaffected_ca)
+SAFE     github.com                       Sectigo Public Server Authentication CA DV E36 2026-10-30T00:00:00Z (unaffected_ca)
+```
+
+## Screenshots
+
+### Batch Checker
+
+![jprs-secom-revoke batch checker](images/checker.png)
+
+### OpenJDK SHA1PRNG Reproducibility Lab
+
+![jprs-secom-revoke SHA1PRNG lab](images/lab.png)
+
+## How It Works
+
+1. **Pure TypeScript TLS 1.2 Handshake Probe (`src/core/tls-probe.ts`):** Opens a raw TCP socket (`cloudflare:sockets` in Cloudflare Workers, `node:net` in the local CLI), sends a TLS 1.2 `ClientHello` with SNI, and parses the cleartext `Certificate` handshake message directly without calling `openssl`.
+2. **Pure TypeScript ASN.1 DER / PEM Parser (`src/core/x509.ts`):** Extracts the SHA-256 fingerprint, serial number, issuer/subject DN, SANs, validity dates, signature algorithm, and OCSP/CRL URLs using Web Crypto.
+3. **Exact Official `TLS.zip` Matching (`src/core/sha256-index.ts`):** `scripts/build-tls-index.ts` builds 16 sorted 32-byte binary shards (`public/data/tls/0.bin`..`f.bin`, 152,917 fingerprints) from Bugzilla #2096366 attachment `9697840`. Both the Worker and the browser perform exact 256-bit binary search over a ~305 KiB shard.
+4. **Bit-Exact OpenJDK `SHA1PRNG` (`src/core/sha1prng.ts`):** Implements FIPS 180-4 SHA-1 and OpenJDK's `sun.security.provider.SecureRandom` state update and little-endian `setSeed(long)` encoding, verified byte-for-byte against OpenJDK.
+
+## Development
+
+```bash
+pnpm install
+pnpm run build:index
+pnpm exec vp check
+pnpm exec vp test
+pnpm run build
+```
+
+## License
+
+Apache-2.0. See [LICENSE](LICENSE).
