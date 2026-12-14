@@ -1062,8 +1062,8 @@ main {
   min-width: 0;
 }
 .stats h2 {
-  margin-bottom: 4px;
-  font-size: 18px;
+  margin-bottom: 6px;
+  font-size: 20px;
   font-weight: 600;
   line-height: 1.4;
   letter-spacing: -0.2px;
@@ -1075,14 +1075,14 @@ main {
   max-width: 76ch;
   margin-bottom: 14px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14px;
 }
 .st-muted {
   color: var(--muted);
 }
 .st-subheading {
   margin: 20px 0 6px;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
 }
 .st-tiles {
@@ -1101,7 +1101,7 @@ main {
 }
 .st-tile-label {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
 }
 .st-tile-value {
@@ -1116,8 +1116,8 @@ main {
   font-variant-numeric: tabular-nums;
 }
 .st-tile-pct {
-  font-size: 15px;
-  font-weight: 400;
+  font-size: 18px;
+  font-weight: 500;
   white-space: nowrap;
 }
 .st-tile-value[data-tone="err"] {
@@ -1134,7 +1134,7 @@ main {
 }
 .st-tile-sub {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 .st-stack {
   display: grid;
@@ -1146,7 +1146,7 @@ main {
 }
 .st-figure > figcaption {
   margin-bottom: 8px;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
 }
 .st-figure svg {
@@ -1217,7 +1217,7 @@ main {
   padding: 0;
   list-style: none;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 .st-legend-top {
   margin: 0 0 8px;
@@ -1261,24 +1261,25 @@ main {
   display: flex;
   justify-content: flex-end;
   gap: 10px;
-  font-size: 12px;
+  font-size: 13.5px;
   white-space: nowrap;
 }
 .st-brand-value strong {
-  min-width: 48px;
+  min-width: 52px;
+  font-size: 14px;
   font-weight: 500;
   text-align: right;
 }
 .st-ts-top {
   position: relative;
-  height: 20px;
+  height: 22px;
 }
 .st-ts-deadline {
   position: absolute;
   bottom: 2px;
   padding-left: 6px;
   color: var(--ink);
-  font-size: 11px;
+  font-size: 12.5px;
   font-weight: 500;
   white-space: nowrap;
 }
@@ -1290,20 +1291,20 @@ main {
   right: 2px;
   color: var(--muted);
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: 12px;
 }
 .st-ts-count {
   position: absolute;
   transform: translateX(-50%);
   color: var(--err);
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 500;
   white-space: nowrap;
 }
 .st-ts-dates {
   position: relative;
-  height: 20px;
+  height: 22px;
   margin-top: 4px;
 }
 .st-ts-dates span {
@@ -1311,7 +1312,7 @@ main {
   transform: translateX(-50%);
   color: var(--muted);
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 12px;
   white-space: nowrap;
 }
 .st-details {
@@ -1320,7 +1321,7 @@ main {
 .st-details summary {
   width: fit-content;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13.5px;
   cursor: pointer;
 }
 .st-details summary:hover {
@@ -1341,20 +1342,20 @@ main {
 .st-rate-axis,
 .st-rate-row {
   display: grid;
-  grid-template-columns: minmax(130px, 210px) minmax(0, 1fr) 145px;
+  grid-template-columns: minmax(140px, 220px) minmax(0, 1fr) 160px;
   align-items: center;
   gap: 12px;
 }
 .st-rate-ticks {
   position: relative;
-  height: 18px;
+  height: 20px;
 }
 .st-rate-ticks span {
   position: absolute;
   transform: translateX(-50%);
   color: var(--muted);
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: 12px;
 }
 .st-rate-ticks span:first-child {
   transform: none;
@@ -1370,16 +1371,16 @@ main {
   margin-top: 4px;
 }
 .st-rate-group h3 {
-  margin-bottom: 4px;
+  margin-bottom: 6px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 600;
 }
 .st-rate-row {
-  padding: 3px 0;
+  padding: 4px 0;
 }
 .st-rate-label {
-  font-size: 13px;
+  font-size: 14px;
 }
 .st-rate-row[data-strong] .st-rate-label {
   font-weight: 600;
@@ -1387,7 +1388,7 @@ main {
 .st-rate-note {
   display: block;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 .st-rate-plot {
   min-width: 0;
@@ -1414,11 +1415,11 @@ main {
   justify-content: flex-end;
   align-items: baseline;
   gap: 0 8px;
-  font-size: 12px;
+  font-size: 13px;
   text-align: right;
 }
 .st-rate-value strong {
-  font-size: 13px;
+  font-size: 14.5px;
   font-weight: 500;
 }
 .st-hollow-mark {
@@ -1456,14 +1457,14 @@ main {
 }
 .st-split-labels {
   position: relative;
-  height: 20px;
+  height: 22px;
   margin-bottom: 4px;
 }
 .st-split-labels span {
   position: absolute;
   bottom: 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
   white-space: nowrap;
 }
 .st-split-labels strong {
@@ -1477,10 +1478,10 @@ main {
   margin: 0;
   padding-left: 18px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14px;
 }
 .st-caveats li + li {
-  margin-top: 2px;
+  margin-top: 4px;
 }
 .st-table {
   min-width: 520px;
@@ -1495,10 +1496,13 @@ main {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .st-tile-value {
-    font-size: 20px;
+    font-size: 22px;
+  }
+  .st-tile-pct {
+    font-size: 14px;
   }
   .st-tile-value[data-tone="muted"] {
-    font-size: 16px;
+    font-size: 17px;
     line-height: 1.5;
   }
 }
@@ -1529,7 +1533,7 @@ main {
     grid-row: 2;
   }
   .st-split-labels span {
-    font-size: 11px;
+    font-size: 12px;
   }
 }
 @media (forced-colors: active) {
