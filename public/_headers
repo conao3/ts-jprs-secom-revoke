@@ -1,6 +1,6 @@
 /*
   X-Content-Type-Options: nosniff
-  Referrer-Policy: no-referrer
+  Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: DENY
   Link: <https://jprs-secom-revoke.conao3.com/sitemap.xml>; rel="sitemap"; type="application/xml", <https://jprs-secom-revoke.conao3.com/llms.txt>; rel="describedby"; type="text/plain"
 
