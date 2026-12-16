@@ -18,6 +18,27 @@ pnpm install && pnpm run build:index
 node src/cli.ts check --targets jprs.jp certs.nii.ac.jp www.secomtrust.net github.com --output text
 ```
 
+### Offline PEM Checks and CI
+
+Use the same local TLS.zip index to check a PEM certificate or bundle without connecting
+to its host or querying Certificate Transparency:
+
+```bash
+node src/cli.ts check --pem-file certificates.pem --ci
+cat certificates.pem | node src/cli.ts check --pem-file - --output text
+node src/cli.ts check --targets-file targets.txt --output json --ci
+```
+
+File options can be repeated or mixed with positional targets. Target list files accept one
+host or SHA-256 fingerprint per line, ignoring blank lines and `#` comments.
+Only explicit host targets can start a TLS probe.
+
+With the opt-in `--ci` flag, exit status is 1 when any result is affected, 2 when any check
+errors (even if another result is affected), and 0 otherwise. Warnings remain visible but
+do not fail the run. Without `--ci`, completed batches still exit 0. Invalid arguments
+and unreadable input files exit 252. A missing or malformed TLS.zip shard is a check
+error, not evidence that a certificate is unaffected.
+
 ### Example Output
 
 ```text

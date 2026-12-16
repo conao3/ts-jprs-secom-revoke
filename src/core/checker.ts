@@ -182,6 +182,29 @@ export async function queryCtAffectedCerts(hostname: string): Promise<CtHit[]> {
   }
 }
 
+function errorResult(
+  input: string,
+  kind: CheckResultItem["kind"],
+  checkedAt: string,
+  errorMessage: string,
+): CheckResultItem {
+  return {
+    input,
+    kind,
+    status: "error",
+    reason: "probe_error",
+    matchedBrand: null,
+    matchedCertType: null,
+    inOfficialList: false,
+    isCdnEdgeIssuer: false,
+    certificate: null,
+    ctAffectedHits: [],
+    opensslCommand: null,
+    errorMessage,
+    checkedAt,
+  }
+}
+
 export async function checkPemCertificatesLocally(
   pemText: string,
   loadShard: ShardLoader,
@@ -189,41 +212,21 @@ export async function checkPemCertificatesLocally(
   const checkedAt = new Date().toISOString()
   const ders = decodePemCertificates(pemText)
   if (ders.length === 0) {
-    return [
-      {
-        input: "PEM input",
-        kind: "pem",
-        status: "error",
-        reason: "probe_error",
-        matchedBrand: null,
-        matchedCertType: null,
-        inOfficialList: false,
-        isCdnEdgeIssuer: false,
-        certificate: null,
-        ctAffectedHits: [],
-        opensslCommand: null,
-        errorMessage: "No valid PEM certificate blocks found",
-        checkedAt,
-      },
-    ]
+    return [errorResult("PEM input", "pem", checkedAt, "No PEM certificate blocks found")]
   }
 
   const out: CheckResultItem[] = []
-  for (let i = 0; i < ders.length; i++) {
-    const der = ders[i]!
+  for (const [i, der] of ders.entries()) {
+    const input = "PEM #" + (i + 1)
     try {
+      if (!der) throw new Error("Malformed PEM certificate block")
       const cert = await parseX509Der(der)
       const inOfficialList = await lookupSha256InOfficialList(cert.sha256, loadShard)
       const ev = evaluateCertificate({ cert, inOfficialList })
       out.push({
-        input: cert.subjectCn || `PEM #${i + 1}`,
+        input: cert.subjectCn || input,
         kind: "pem",
-        status: ev.status,
-        reason: ev.reason,
-        matchedBrand: ev.matchedBrand,
-        matchedCertType: ev.matchedCertType,
-        inOfficialList: ev.inOfficialList,
-        isCdnEdgeIssuer: ev.isCdnEdgeIssuer,
+        ...ev,
         certificate: cert,
         ctAffectedHits: [],
         opensslCommand: null,
@@ -231,21 +234,14 @@ export async function checkPemCertificatesLocally(
         checkedAt,
       })
     } catch (err) {
-      out.push({
-        input: `PEM #${i + 1}`,
-        kind: "pem",
-        status: "error",
-        reason: "probe_error",
-        matchedBrand: null,
-        matchedCertType: null,
-        inOfficialList: false,
-        isCdnEdgeIssuer: false,
-        certificate: null,
-        ctAffectedHits: [],
-        opensslCommand: null,
-        errorMessage: err instanceof Error ? err.message : "Failed to parse PEM certificate",
-        checkedAt,
-      })
+      out.push(
+        errorResult(
+          input,
+          "pem",
+          checkedAt,
+          err instanceof Error ? err.message : "Failed to check PEM certificate",
+        ),
+      )
     }
   }
   return out
@@ -265,39 +261,34 @@ export async function checkSingleTarget(
   const parsed = parseSingleTarget(rawInput)
 
   if (parsed.kind === "invalid") {
-    return {
-      input: rawInput.trim() || rawInput,
-      kind: "host",
-      status: "error",
-      reason: "probe_error",
-      matchedBrand: null,
-      matchedCertType: null,
-      inOfficialList: false,
-      isCdnEdgeIssuer: false,
-      certificate: null,
-      ctAffectedHits: [],
-      opensslCommand: null,
-      errorMessage: parsed.error,
-      checkedAt,
-    }
+    return errorResult(rawInput.trim() || rawInput, "host", checkedAt, parsed.error)
   }
 
   if (parsed.kind === "sha256") {
-    const inOfficialList = await lookupSha256InOfficialList(parsed.sha256, options.loadShard)
-    return {
-      input: parsed.sha256,
-      kind: "sha256",
-      status: inOfficialList ? "affected" : "safe",
-      reason: inOfficialList ? "official_list_match" : "sha256_not_in_official_list",
-      matchedBrand: null,
-      matchedCertType: inOfficialList ? "TLS" : null,
-      inOfficialList,
-      isCdnEdgeIssuer: false,
-      certificate: null,
-      ctAffectedHits: [],
-      opensslCommand: null,
-      errorMessage: null,
-      checkedAt,
+    try {
+      const inOfficialList = await lookupSha256InOfficialList(parsed.sha256, options.loadShard)
+      return {
+        input: parsed.sha256,
+        kind: "sha256",
+        status: inOfficialList ? "affected" : "safe",
+        reason: inOfficialList ? "official_list_match" : "sha256_not_in_official_list",
+        matchedBrand: null,
+        matchedCertType: inOfficialList ? "TLS" : null,
+        inOfficialList,
+        isCdnEdgeIssuer: false,
+        certificate: null,
+        ctAffectedHits: [],
+        opensslCommand: null,
+        errorMessage: null,
+        checkedAt,
+      }
+    } catch (err) {
+      return errorResult(
+        parsed.sha256,
+        "sha256",
+        checkedAt,
+        err instanceof Error ? err.message : "TLS.zip lookup failed",
+      )
     }
   }
 

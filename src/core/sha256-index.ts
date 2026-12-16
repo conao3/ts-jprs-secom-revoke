@@ -13,7 +13,10 @@ function hexTo32Bytes(sha256Hex: string): Uint8Array | null {
 export function containsSha256InShard(shardBytes: Uint8Array, sha256Hex: string): boolean {
   const target = hexTo32Bytes(sha256Hex)
   if (!target) return false
-  const count = Math.floor(shardBytes.length / 32)
+  if (shardBytes.length === 0 || shardBytes.length % 32 !== 0) {
+    throw new Error("TLS.zip index shard is empty or truncated")
+  }
+  const count = shardBytes.length / 32
   let lo = 0
   let hi = count - 1
 
@@ -42,7 +45,8 @@ export async function lookupSha256InOfficialList(
 ): Promise<boolean> {
   const clean = sha256Hex.trim().toLowerCase().replace(/:/g, "")
   if (!/^[0-9a-f]{64}$/.test(clean)) return false
-  const shard = await loadShard(clean[0]!)
-  if (!shard) return false
+  const shardChar = clean[0]!
+  const shard = await loadShard(shardChar)
+  if (!shard) throw new Error("TLS.zip index shard " + shardChar + " is unavailable")
   return containsSha256InShard(shard, clean)
 }

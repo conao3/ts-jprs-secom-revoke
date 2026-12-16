@@ -1,5 +1,6 @@
+import "./zod-init.ts"
 import { connect } from "cloudflare:sockets"
-import { CheckRequestSchema, checkSingleTarget, runWithConcurrency } from "./core/checker.ts"
+import { handleCheckRequest, jsonResponse } from "./core/check-api.ts"
 import type { ShardLoader } from "./core/sha256-index.ts"
 import type { TcpConnector } from "./core/tls-probe.ts"
 
@@ -9,15 +10,16 @@ interface Env {
 
 const workerTcpConnector: TcpConnector = async (hostname, port, timeoutMs) => {
   const socket = connect({ hostname, port }, { secureTransport: "off", allowHalfOpen: false })
+  let timer: ReturnType<typeof setTimeout> | undefined
   try {
     await Promise.race([
       socket.opened,
-      new Promise<never>((_, reject) =>
-        setTimeout(
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
           () => reject(new Error(`TCP connection timed out after ${timeoutMs}ms`)),
           timeoutMs,
-        ),
-      ),
+        )
+      }),
     ])
   } catch (err) {
     await socket.close().catch(() => {})
@@ -31,6 +33,8 @@ const workerTcpConnector: TcpConnector = async (hostname, port, timeoutMs) => {
       )
     }
     throw err
+  } finally {
+    clearTimeout(timer)
   }
 
   const writer = socket.writable.getWriter()
@@ -67,21 +71,11 @@ function createAssetsShardLoader(assets: Fetcher): ShardLoader {
     const cached = cache.get(shardChar)
     if (cached) return cached
     const resp = await assets.fetch(new Request(`https://assets.local/data/tls/${shardChar}.bin`))
-    if (!resp.ok) return null
+    if (!resp.ok || resp.headers.get("Content-Type")?.includes("text/html")) return null
     const bytes = new Uint8Array(await resp.arrayBuffer())
     cache.set(shardChar, bytes)
     return bytes
   }
-}
-
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store",
-    },
-  })
 }
 
 export default {
@@ -92,33 +86,10 @@ export default {
       return jsonResponse({ ok: true })
     }
 
-    if (url.pathname === "/api/check" && request.method === "POST") {
-      let rawBody: unknown
-      try {
-        rawBody = await request.json()
-      } catch {
-        return jsonResponse({ error: "Invalid JSON body" }, 400)
-      }
-
-      const parsed = CheckRequestSchema.safeParse(rawBody)
-      if (!parsed.success) {
-        return jsonResponse({ error: "Provide between 1 and 30 valid targets" }, 400)
-      }
-
-      const loadShard = createAssetsShardLoader(env.ASSETS)
-      const results = await runWithConcurrency(parsed.data.targets, 6, (target) =>
-        checkSingleTarget(target, {
-          connector: workerTcpConnector,
-          loadShard,
-          includeCt: parsed.data.includeCt ?? false,
-          allowPrivateHosts: false,
-          timeoutMs: 8000,
-        }),
-      )
-
-      return jsonResponse({
-        results,
-        checkedAt: new Date().toISOString(),
+    if (url.pathname === "/api/check") {
+      return handleCheckRequest(request, {
+        connector: workerTcpConnector,
+        loadShard: createAssetsShardLoader(env.ASSETS),
       })
     }
 

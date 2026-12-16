@@ -1,0 +1,91 @@
+import { spawnSync } from "node:child_process"
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { join, resolve } from "node:path"
+import { pathToFileURL } from "node:url"
+import { describe, expect, it } from "vite-plus/test"
+
+const affected = "a".repeat(64)
+const safe = "a0" + "b".repeat(62)
+
+function runCli(root: string, args: string[], input?: string) {
+  return spawnSync(process.execPath, [join(root, "src", "cli.ts"), "check", ...args], {
+    input,
+    encoding: "utf8",
+    timeout: 5000,
+  })
+}
+
+function withFixture(fn: (root: string, targets: string, pem: string) => void): void {
+  const scratch = resolve(".claude-dev")
+  mkdirSync(scratch, { recursive: true })
+  const root = mkdtempSync(join(scratch, "cli-test-"))
+  try {
+    const src = join(root, "src")
+    const shards = join(root, "public", "data", "tls")
+    mkdirSync(src)
+    mkdirSync(shards, { recursive: true })
+    copyFileSync(resolve("src", "cli.ts"), join(src, "cli.ts"))
+    symlinkSync(resolve("src", "core"), join(src, "core"), "junction")
+    writeFileSync(join(shards, "a.bin"), Buffer.from(affected, "hex"))
+    const targets = join(root, "targets list.txt")
+    const pem = join(root, "invalid.pem")
+    writeFileSync(targets, "# one mocked fingerprint\n" + affected + "\n")
+    writeFileSync(pem, "-----BEGIN CERTIFICATE-----\n!\n-----END CERTIFICATE-----\n")
+    fn(root, targets, pem)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+}
+
+describe("offline CLI entry point", () => {
+  it("keeps JSON output and opts into CI exit codes", () => {
+    withFixture((root, targets) => {
+      const defaultRun = runCli(root, ["--targets-file", pathToFileURL(targets).href])
+      expect(defaultRun.stderr).toBe("")
+      expect(defaultRun.status).toBe(0)
+      expect(defaultRun.stdout).toContain('"status": "affected"')
+      expect(runCli(root, [affected, "--ci"]).status).toBe(1)
+      expect(runCli(root, [safe, "--ci"]).status).toBe(0)
+      const incomplete = runCli(
+        root,
+        ["--targets-file", "-", "--ci"],
+        affected + "\n" + "f".repeat(64),
+      )
+      expect(incomplete.status).toBe(2)
+      expect(incomplete.stdout).toContain('"status": "error"')
+      expect(incomplete.stdout).toContain('"status": "affected"')
+    })
+  })
+
+  it("reports PEM errors from files or stdin without aborting a mixed batch", () => {
+    withFixture((root, targets, pem) => {
+      const batch = runCli(root, [
+        "--pem-file",
+        pem,
+        "--targets-file",
+        targets,
+        "--ci",
+        "--output",
+        "text",
+      ])
+      expect(batch.status).toBe(2)
+      expect(batch.stdout.split("\n")[0]).toContain("Malformed PEM certificate block")
+      expect(batch.stdout.split("\n")[1]).toContain("AFFECTED")
+      const piped = runCli(root, ["--pem-file", "-", "--ci"], "not a PEM bundle")
+      expect(piped.status).toBe(2)
+      expect(piped.stdout).toContain("No PEM certificate blocks found")
+    })
+  })
+
+  it("rejects unknown options and file errors before a scan", () => {
+    withFixture((root) => {
+      const invalid = runCli(root, ["--not-an-option", affected])
+      expect(invalid.status).toBe(252)
+      expect(invalid.stderr).toContain("Unknown option")
+      expect(invalid.stdout).toBe("")
+      const missing = runCli(root, ["--pem-file", join(root, "missing.pem")])
+      expect(missing.status).toBe(252)
+      expect(missing.stderr).toContain("ENOENT")
+    })
+  })
+})
