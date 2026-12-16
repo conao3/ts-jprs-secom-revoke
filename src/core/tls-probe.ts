@@ -10,6 +10,9 @@ export type TcpConnector = (
   timeoutMs: number,
 ) => Promise<TcpConnection>
 
+const MAX_TLS_RECORD_BYTES = 16 * 1024
+const MAX_TLS_HANDSHAKE_BYTES = 1024 * 1024
+
 const TLS12_CIPHER_SUITES = [
   0xc02b, // TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256
   0xc02f, // TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256
@@ -101,18 +104,85 @@ function parseCertificateHandshake(payload: Uint8Array): Uint8Array[] {
   if (payload.length < 3) throw new Error("Truncated Certificate handshake message")
   const totalLen = (payload[0]! << 16) | (payload[1]! << 8) | payload[2]!
   const end = 3 + totalLen
-  if (end > payload.length) throw new Error("Certificate list length exceeds handshake payload")
+  if (end !== payload.length)
+    throw new Error("Certificate list length does not match handshake payload")
   const certs: Uint8Array[] = []
   let pos = 3
   while (pos < end) {
     if (pos + 3 > end) throw new Error("Truncated certificate length prefix")
     const len = (payload[pos]! << 16) | (payload[pos + 1]! << 8) | payload[pos + 2]!
     pos += 3
+    if (len === 0) throw new Error("Empty certificate in TLS chain")
     if (pos + len > end) throw new Error("Truncated certificate DER body")
     certs.push(payload.slice(pos, pos + len))
     pos += len
   }
   return certs
+}
+
+async function readTlsCertificates(
+  conn: TcpConnection,
+  hostname: string,
+  deadline: number,
+): Promise<Uint8Array[]> {
+  await conn.write(buildTls12ClientHello(hostname))
+
+  let recordBuf: Uint8Array = new Uint8Array(0)
+  let handshakeBuf: Uint8Array = new Uint8Array(0)
+
+  let bytesReceived = 0
+  while (Date.now() < deadline) {
+    const chunk = await conn.read()
+    if (chunk === null) {
+      throw new Error("Connection closed before receiving TLS Certificate message")
+    }
+    bytesReceived += chunk.length
+    if (bytesReceived > MAX_TLS_HANDSHAKE_BYTES) {
+      throw new Error("TLS handshake exceeded 1 MiB")
+    }
+    if (chunk.length === 0) continue
+
+    recordBuf = concatBytes(recordBuf, chunk)
+
+    while (recordBuf.length >= 5) {
+      const contentType = recordBuf[0]!
+      const recLen = (recordBuf[3]! << 8) | recordBuf[4]!
+      if (recLen > MAX_TLS_RECORD_BYTES) throw new Error("TLS record exceeded 16 KiB")
+      if (recordBuf.length < 5 + recLen) break
+      const recPayload = recordBuf.subarray(5, 5 + recLen)
+      recordBuf = recordBuf.subarray(5 + recLen)
+
+      if (contentType === 0x15) {
+        const alertDesc = recPayload[1] ?? 0
+        throw new Error(`TLS alert received from server (code ${alertDesc})`)
+      }
+      if (contentType === 0x16) {
+        handshakeBuf = concatBytes(handshakeBuf, recPayload)
+      }
+    }
+
+    while (handshakeBuf.length >= 4) {
+      const hsType = handshakeBuf[0]!
+      const hsLen = (handshakeBuf[1]! << 16) | (handshakeBuf[2]! << 8) | handshakeBuf[3]!
+      if (hsLen > MAX_TLS_HANDSHAKE_BYTES) throw new Error("TLS handshake message exceeded 1 MiB")
+      if (handshakeBuf.length < 4 + hsLen) break
+      const hsPayload = handshakeBuf.subarray(4, 4 + hsLen)
+      handshakeBuf = handshakeBuf.subarray(4 + hsLen)
+
+      if (hsType === 0x0b) {
+        const certs = parseCertificateHandshake(hsPayload)
+        if (certs.length === 0) {
+          throw new Error("Server sent an empty TLS certificate chain")
+        }
+        return certs
+      }
+      if (hsType === 0x0e) {
+        throw new Error("Server finished TLS hello without sending a certificate")
+      }
+    }
+  }
+
+  throw new Error("TLS handshake timed out")
 }
 
 export async function probeTlsCertificates(
@@ -122,64 +192,17 @@ export async function probeTlsCertificates(
   timeoutMs = 8000,
 ): Promise<Uint8Array[]> {
   const conn = await connector(hostname, port, timeoutMs)
+  let timer: ReturnType<typeof setTimeout> | undefined
   const deadline = Date.now() + timeoutMs
   try {
-    await conn.write(buildTls12ClientHello(hostname))
-
-    let recordBuf: Uint8Array = new Uint8Array(0)
-    let handshakeBuf: Uint8Array = new Uint8Array(0)
-
-    while (Date.now() < deadline) {
-      const remaining = Math.max(100, deadline - Date.now())
-      const chunk = await Promise.race<Uint8Array | null>([
-        conn.read(),
-        new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error("TLS handshake timed out")), remaining),
-        ),
-      ])
-      if (chunk === null) break
-      if (chunk.length === 0) continue
-
-      recordBuf = concatBytes(recordBuf, chunk)
-
-      while (recordBuf.length >= 5) {
-        const contentType = recordBuf[0]!
-        const recLen = (recordBuf[3]! << 8) | recordBuf[4]!
-        if (recordBuf.length < 5 + recLen) break
-        const recPayload = recordBuf.subarray(5, 5 + recLen)
-        recordBuf = recordBuf.subarray(5 + recLen)
-
-        if (contentType === 0x15) {
-          const alertDesc = recPayload[1] ?? 0
-          throw new Error(`TLS alert received from server (code ${alertDesc})`)
-        }
-        if (contentType === 0x16) {
-          handshakeBuf = concatBytes(handshakeBuf, recPayload)
-        }
-      }
-
-      while (handshakeBuf.length >= 4) {
-        const hsType = handshakeBuf[0]!
-        const hsLen = (handshakeBuf[1]! << 16) | (handshakeBuf[2]! << 8) | handshakeBuf[3]!
-        if (handshakeBuf.length < 4 + hsLen) break
-        const hsPayload = handshakeBuf.subarray(4, 4 + hsLen)
-        handshakeBuf = handshakeBuf.subarray(4 + hsLen)
-
-        if (hsType === 0x0b) {
-          const certs = parseCertificateHandshake(hsPayload)
-          if (certs.length === 0) {
-            throw new Error("Server sent an empty TLS certificate chain")
-          }
-          return certs
-        }
-        if (hsType === 0x0e) {
-          throw new Error("Server finished TLS hello without sending a certificate")
-        }
-      }
-    }
-
-    throw new Error("Connection closed before receiving TLS Certificate message")
+    return await Promise.race([
+      readTlsCertificates(conn, hostname, deadline),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("TLS handshake timed out")), timeoutMs)
+      }),
+    ])
   } finally {
+    clearTimeout(timer)
     await conn.close().catch(() => {})
   }
 }

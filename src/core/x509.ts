@@ -104,19 +104,21 @@ function bytesToHex(bytes: Uint8Array, upper = false): string {
 
 function decodeAsn1Time(buf: Uint8Array, node: Asn1Node): string {
   const raw = new TextDecoder("ascii").decode(buf.subarray(node.valueStart, node.valueEnd))
-  if (node.tag === 0x17) {
-    const m = /^(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})?Z$/.exec(raw)
-    if (!m) return raw
-    const yy = Number.parseInt(m[1]!, 10)
-    const year = yy >= 50 ? 1900 + yy : 2000 + yy
-    return `${year}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6] ?? "00"}Z`
+  const pattern =
+    node.tag === 0x17
+      ? /^(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})Z$/
+      : /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})Z$/
+  const m = (node.tag === 0x17 || node.tag === 0x18) && pattern.exec(raw)
+  if (!m) throw new Error("Invalid X.509 validity time")
+  const encodedYear = Number(m[1])
+  const year = node.tag === 0x17 ? (encodedYear >= 50 ? 1900 : 2000) + encodedYear : encodedYear
+  const iso =
+    [String(year).padStart(4, "0"), m[2], m[3]].join("-") + "T" + [m[4], m[5], m[6]].join(":") + "Z"
+  const ts = Date.parse(iso)
+  if (!Number.isFinite(ts) || new Date(ts).toISOString().replace(".000Z", "Z") !== iso) {
+    throw new Error("Invalid X.509 validity time")
   }
-  if (node.tag === 0x18) {
-    const m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})?Z$/.exec(raw)
-    if (!m) return raw
-    return `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6] ?? "00"}Z`
-  }
-  return raw
+  return iso
 }
 
 type ParsedName = {
@@ -221,10 +223,19 @@ function parseExtensions(
 
 export async function parseX509Der(der: Uint8Array): Promise<CertificateSummary> {
   const root = readNode(der, 0, der.length)
-  if (root.tag !== 0x30) throw new Error("Invalid X.509 certificate: expected SEQUENCE")
+  if (root.tag !== 0x30 || root.end !== der.length) {
+    throw new Error("Invalid X.509 certificate: expected one DER SEQUENCE")
+  }
   const topFields = readChildren(der, root)
-  const tbs = topFields[0]
-  if (!tbs || tbs.tag !== 0x30) throw new Error("Invalid X.509 certificate: missing TBSCertificate")
+  const [tbs, algorithm, signature] = topFields
+  if (
+    topFields.length !== 3 ||
+    tbs?.tag !== 0x30 ||
+    algorithm?.tag !== 0x30 ||
+    signature?.tag !== 0x03
+  ) {
+    throw new Error("Invalid X.509 certificate structure")
+  }
 
   const tbsFields = readChildren(der, tbs)
   let idx = 0
@@ -238,7 +249,15 @@ export async function parseX509Der(der: Uint8Array): Promise<CertificateSummary>
   const validityNode = tbsFields[idx + 3]
   const subjectNode = tbsFields[idx + 4]
 
-  if (!serialNode || !sigAlgNode || !issuerNode || !validityNode || !subjectNode) {
+  if (
+    serialNode?.tag !== 0x02 ||
+    serialNode.valueStart === serialNode.valueEnd ||
+    sigAlgNode?.tag !== 0x30 ||
+    issuerNode?.tag !== 0x30 ||
+    validityNode?.tag !== 0x30 ||
+    subjectNode?.tag !== 0x30 ||
+    tbsFields[idx + 5]?.tag !== 0x30
+  ) {
     throw new Error("Invalid X.509 TBSCertificate structure")
   }
 
@@ -257,8 +276,13 @@ export async function parseX509Der(der: Uint8Array): Promise<CertificateSummary>
   const subject = parseName(der, subjectNode)
 
   const validityFields = readChildren(der, validityNode)
-  const notBefore = validityFields[0] ? decodeAsn1Time(der, validityFields[0]) : ""
-  const notAfter = validityFields[1] ? decodeAsn1Time(der, validityFields[1]) : ""
+  const [before, after] = validityFields
+  if (!before || !after || validityFields.length !== 2) {
+    throw new Error("Invalid X.509 validity structure")
+  }
+  const notBefore = decodeAsn1Time(der, before)
+  const notAfter = decodeAsn1Time(der, after)
+  if (notAfter < notBefore) throw new Error("X.509 validity ends before it starts")
 
   const extNode = tbsFields.slice(idx + 6).find((n) => n.tag === 0xa3)
   const { sanDnsNames, ocspUrls, crlUrls } = extNode
@@ -286,18 +310,21 @@ export async function parseX509Der(der: Uint8Array): Promise<CertificateSummary>
   }
 }
 
-export function decodePemCertificates(pemText: string): Uint8Array[] {
-  const certs: Uint8Array[] = []
-  const re = /-----BEGIN CERTIFICATE-----([\s\S]*?)-----END CERTIFICATE-----/g
-  for (const match of pemText.matchAll(re)) {
-    const b64 = (match[1] ?? "").replace(/\s+/g, "")
-    if (!b64) continue
-    const binary = atob(b64)
-    const bytes = new Uint8Array(binary.length)
-    for (let i = 0; i < binary.length; i++) {
-      bytes[i] = binary.charCodeAt(i)
+export function decodePemCertificates(pemText: string): (Uint8Array | null)[] {
+  const certs: (Uint8Array | null)[] = []
+  const begin = "-----BEGIN CERTIFICATE-----"
+  const end = "-----END CERTIFICATE-----"
+  for (const part of pemText.split(begin).slice(1)) {
+    const endIndex = part.indexOf(end)
+    const b64 = endIndex < 0 ? "" : part.slice(0, endIndex).replace(/\s+/g, "")
+    try {
+      if (!b64) throw new Error("Missing PEM certificate body or footer")
+      const binary = atob(b64)
+      const bytes = Uint8Array.from(binary, (ch) => ch.charCodeAt(0))
+      certs.push(bytes)
+    } catch {
+      certs.push(null)
     }
-    certs.push(bytes)
   }
   return certs
 }

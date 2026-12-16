@@ -2,7 +2,11 @@
 import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { checkSingleTarget, runWithConcurrency } from "./core/checker.ts"
+import {
+  checkPemCertificatesLocally,
+  checkSingleTarget,
+  runWithConcurrency,
+} from "./core/checker.ts"
 import { createFsShardLoader, nodeTcpConnector } from "./core/node-transport.ts"
 
 const ROOT_DIR = join(dirname(fileURLToPath(import.meta.url)), "..")
@@ -12,90 +16,116 @@ function usage(): void {
   console.log(`jprs-secom-revoke: SECOM / JPRS / NII UPKI 2026-12-19 Revocation Checker
 
 Usage:
-  jprs-secom-revoke check --targets <host1> [host2 ...] [--include-ct] [--output json|text|table]
-  jprs-secom-revoke check --targets-file <path|file:///dev/stdin> [--include-ct] [--output json|text|table]
-`)
+  jprs-secom-revoke check [--targets] <target> [target ...]
+  jprs-secom-revoke check --targets-file <path|->
+  jprs-secom-revoke check --pem-file <path|->
+
+Options:
+  --targets-file <path|->  Read one host or SHA-256 fingerprint per line; ignore # comments.
+  --pem-file <path|->      Check all certificates in a local PEM bundle without a TLS or CT request.
+  --include-ct             Also check Certificate Transparency for host targets.
+  --output json|text|table
+  --ci                     Exit 1 for affected results or 2 if any check fails.
+  -h, --help               Show this help.
+
+File options can be combined and repeated. Use - (or file:///dev/stdin) once to read stdin.
+Without --ci, a completed batch exits 0. Invalid arguments or unreadable input files exit 252.`)
 }
 
-async function main(): Promise<void> {
-  const args = process.argv.slice(2)
-  if (
-    args.length === 0 ||
-    args.includes("help") ||
-    args.includes("--help") ||
-    args.includes("-h")
-  ) {
-    usage()
-    process.exit(0)
+type BatchInput = { kind: "target"; text: string } | { kind: "pem"; text: string }
+type OutputFormat = "json" | "text" | "table"
+
+function parseArgs(args: string[]) {
+  let output: OutputFormat = "json"
+  let includeCt = false
+  let ci = false
+  let usedStdin = false
+  const inputs: BatchInput[] = []
+  const pushTarget = (text: string) => inputs.push({ kind: "target", text })
+
+  function readInput(path: string): string {
+    if (path === "file:///dev/stdin" || path === "-") {
+      if (usedStdin) throw new Error("Standard input can only be read once")
+      usedStdin = true
+      return readFileSync(0, "utf8")
+    }
+    return readFileSync(path.startsWith("file:") ? fileURLToPath(path) : path, "utf8")
   }
 
-  let output: "json" | "text" | "table" = "json"
-  let includeCt = false
-  const targets: string[] = []
-
-  for (let i = 0; i < args.length; i++) {
+  for (let i = args[0] === "check" ? 1 : 0; i < args.length; i++) {
     const arg = args[i]!
-    if (arg === "check") continue
     if (arg === "--include-ct") {
       includeCt = true
-      continue
-    }
-    if (arg === "--output") {
-      const next = args[i + 1]
-      if (next === "json" || next === "text" || next === "table") {
-        output = next
-        i += 1
-        continue
+    } else if (arg === "--ci") {
+      ci = true
+    } else if (arg === "--output") {
+      const next = args[++i]
+      if (next !== "json" && next !== "text" && next !== "table") {
+        throw new Error("Invalid --output value. Use json, text, or table.")
       }
-      console.error("Invalid --output value. Use json, text, or table.")
-      process.exit(252)
-    }
-    if (arg === "--targets-file") {
-      const fileArg = args[i + 1]
-      if (!fileArg) {
-        console.error("--targets-file requires a path")
-        process.exit(252)
+      output = next
+    } else if (arg === "--targets-file" || arg === "--pem-file") {
+      const path = args[++i]
+      if (!path || (path !== "-" && path.startsWith("-"))) throw new Error(arg + " requires a path")
+      const text = readInput(path)
+      if (arg === "--pem-file") {
+        inputs.push({ kind: "pem", text })
+      } else {
+        for (const line of text.split(/\r?\n/)) {
+          const target = line.trim()
+          if (target && !target.startsWith("#")) pushTarget(target)
+        }
       }
-      i += 1
-      const content =
-        fileArg === "file:///dev/stdin" || fileArg === "-"
-          ? readFileSync(0, "utf8")
-          : readFileSync(fileArg.replace(/^file:\/\//, ""), "utf8")
-      for (const line of content.split(/\r?\n/)) {
-        const clean = line.trim()
-        if (clean && !clean.startsWith("#")) targets.push(clean)
+    } else if (arg === "--targets") {
+      if (!args[i + 1] || args[i + 1]!.startsWith("-")) {
+        throw new Error("--targets requires at least one target")
       }
-      continue
-    }
-    if (arg === "--targets") {
-      while (i + 1 < args.length && !args[i + 1]!.startsWith("--")) {
-        i += 1
-        targets.push(args[i]!)
-      }
-      continue
-    }
-    if (!arg.startsWith("--")) {
-      targets.push(arg)
+      while (args[i + 1] && !args[i + 1]!.startsWith("-")) pushTarget(args[++i]!)
+    } else if (arg === "--") {
+      args.slice(i + 1).forEach(pushTarget)
+      break
+    } else if (arg.startsWith("-")) {
+      throw new Error("Unknown option: " + arg)
+    } else {
+      pushTarget(arg)
     }
   }
 
-  if (targets.length === 0) {
-    console.error("No targets provided.")
-    process.exit(252)
+  if (inputs.length === 0) throw new Error("No targets or PEM files provided.")
+  return { output, includeCt, ci, inputs }
+}
+
+async function main(): Promise<number> {
+  const args = process.argv.slice(2)
+  if (args.length === 0 || args[0] === "help" || args.includes("--help") || args.includes("-h")) {
+    usage()
+    return 0
+  }
+
+  let options: ReturnType<typeof parseArgs>
+  try {
+    options = parseArgs(args)
+  } catch (err) {
+    console.error(err instanceof Error ? err.message : "Could not read CLI input")
+    return 252
   }
 
   const loadShard = createFsShardLoader(SHARD_DIR)
-  const results = await runWithConcurrency(targets, 8, (t) =>
-    checkSingleTarget(t, {
-      connector: nodeTcpConnector,
-      loadShard,
-      includeCt,
-      allowPrivateHosts: true,
-      timeoutMs: 8000,
-    }),
-  )
+  const groups = await runWithConcurrency(options.inputs, 8, async ({ kind, text }) => {
+    if (kind === "pem") return checkPemCertificatesLocally(text, loadShard)
+    return [
+      await checkSingleTarget(text, {
+        connector: nodeTcpConnector,
+        loadShard,
+        includeCt: options.includeCt,
+        allowPrivateHosts: true,
+        timeoutMs: 8000,
+      }),
+    ]
+  })
+  const results = groups.flat()
 
-  if (output === "json") {
+  if (options.output === "json") {
     console.log(JSON.stringify({ Results: results }, null, 2))
   } else {
     for (const r of results) {
@@ -107,6 +137,10 @@ async function main(): Promise<void> {
       )
     }
   }
+
+  if (!options.ci) return 0
+  if (results.some((r) => r.status === "error")) return 2
+  return results.some((r) => r.status === "affected") ? 1 : 0
 }
 
-await main()
+process.exitCode = await main()
