@@ -1,6 +1,5 @@
 import {
   JPRS_NOTICE_CUTOFF_UTC,
-  REVOCATION_START_UTC,
   SMIME_REMEDIATION_UTC,
   TLS_REMEDIATION_UTC,
 } from "../core/revocation-rules.ts"
@@ -43,7 +42,6 @@ export const CUTOFF_LABELS: CutoffLabels = {
   tls: formatJst(TLS_REMEDIATION_UTC),
   jprs: formatJst(JPRS_NOTICE_CUTOFF_UTC),
   smime: formatJst(SMIME_REMEDIATION_UTC),
-  revocation: formatJst(REVOCATION_START_UTC),
 }
 
 export function shortHash(hex: string): string {

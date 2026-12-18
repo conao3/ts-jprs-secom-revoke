@@ -1,53 +1,15 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react"
 import { ShieldCheck } from "lucide-react"
 import { Link } from "react-aria-components"
-import { REVOCATION_START_UTC } from "./core/revocation-rules.ts"
-import { MESSAGES, type Messages } from "./i18n.ts"
+import { INCIDENT_REFERENCES } from "./core/revocation-rules.ts"
+import { MESSAGES } from "./i18n.ts"
 import { pageMeta, parseRoute, routePath, TAB_IDS, type Route } from "./seo.ts"
 import { Checker, useCheckerState } from "./ui/Checker.tsx"
 import { Footer } from "./ui/Footer.tsx"
-import { CUTOFF_LABELS } from "./ui/format.ts"
 import { Incident } from "./ui/Incident.tsx"
 import { Sha1PrngLab } from "./ui/Sha1PrngLab.tsx"
 import { Stats } from "./ui/Stats.tsx"
 import { GithubIcon } from "./ui/shared.tsx"
-
-const REVOCATION_MS = Date.parse(REVOCATION_START_UTC)
-
-function pad(value: number): string {
-  return String(value).padStart(2, "0")
-}
-
-function Countdown({ t }: { t: Messages }) {
-  const [now, setNow] = useState<number | null>(null)
-  useEffect(() => {
-    setNow(Date.now())
-    const timer = window.setInterval(() => setNow(Date.now()), 1000)
-    return () => window.clearInterval(timer)
-  }, [])
-  const remaining = now === null ? null : Math.floor((REVOCATION_MS - now) / 1000)
-  if (remaining !== null && remaining <= 0) {
-    return (
-      <span className="countdown" data-started="true" title={CUTOFF_LABELS.revocation}>
-        {t.countdownStarted}
-      </span>
-    )
-  }
-  return (
-    <span className="countdown" role="timer" title={CUTOFF_LABELS.revocation}>
-      <span className="countdown-label">{t.countdownLabel}</span>
-      {remaining === null ? (
-        <strong>-{t.days} --:--:--</strong>
-      ) : (
-        <strong>
-          {Math.floor(remaining / 86400)}
-          {t.days} {pad(Math.floor((remaining % 86400) / 3600))}:
-          {pad(Math.floor((remaining % 3600) / 60))}:{pad(remaining % 60)}
-        </strong>
-      )}
-    </span>
-  )
-}
 
 function syncDocument(route: Route) {
   const meta = pageMeta(route)
@@ -137,7 +99,6 @@ export function App({ initialPath }: { initialPath: string }) {
               {t.byAuthor}
             </Link>
           </div>
-          <Countdown t={t} />
           <nav className="lang-switch" aria-label={t.langSwitch}>
             <NavLink to={{ ...route, lang: "ja" }} current={route} onNavigate={navigate}>
               <span lang="ja">JA</span>
@@ -165,6 +126,13 @@ export function App({ initialPath }: { initialPath: string }) {
             </NavLink>
           ))}
         </nav>
+        <aside className="schedule">
+          <a href={INCIDENT_REFERENCES.jprsNotice} target="_blank" rel="noopener">
+            {t.schedule.title}
+          </a>
+          <p>{t.schedule.dec19}</p>
+          <p>{t.schedule.dec22}</p>
+        </aside>
         <div className="tab-panel">
           {route.tab === "check" && <Checker t={t} state={checker} />}
           {route.tab === "stats" && <Stats t={t} />}

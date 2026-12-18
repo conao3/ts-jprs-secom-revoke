@@ -1,6 +1,8 @@
 # jprs-secom-revoke
 
-> Free web app and CLI that checks whether TLS and S/MIME certificates are affected by the forced revocation of certificates issued by SECOM Trust Systems, JPRS, and NII UPKI issuing CAs, starting 2026-12-19 00:00 JST (2026-12-18T15:00:00Z). The incident is tracked in Mozilla Bugzilla #2096366 and #2104473. Available in Japanese (default) and English.
+> Free web app and CLI that checks whether TLS and S/MIME certificates are affected by the forced revocation of certificates issued by SECOM Trust Systems, JPRS, and NII UPKI issuing CAs, starting December 19, 2026 (JST). The incident is tracked in Mozilla Bugzilla #2096366 and #2104473. Available in Japanese (default) and English.
+
+[JPRS updated its schedule on December 18](https://jprs.jp/pubcert/info/notice/20261213-certificate-reissue.html). All affected ACME certificates and affected standard certificates with replacements already issued remain scheduled for December 19 (JST). The remaining affected JPRS certificates are scheduled for December 22 unless JPRS confirms a serious risk to human life or critical infrastructure. In those cases, JPRS and SECOM Trust Systems will decide the date separately. The checker cannot determine individual revocation dates.
 
 Use this site when you need to:
 

@@ -32,7 +32,6 @@ export type AffectedCertType = (typeof AFFECTED_ISSUING_CAS)[number]["certType"]
 export const TLS_REMEDIATION_UTC = "2026-11-05T10:57:00Z"
 export const JPRS_NOTICE_CUTOFF_UTC = "2026-11-05T14:00:00Z"
 export const SMIME_REMEDIATION_UTC = "2026-11-05T13:00:00Z"
-export const REVOCATION_START_UTC = "2026-12-18T15:00:00Z"
 
 export const INCIDENT_REFERENCES = {
   bugzillaMain: "https://bugzilla.mozilla.org/show_bug.cgi?id=2096366",

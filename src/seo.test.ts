@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vite-plus/test"
-import { AFFECTED_ISSUING_CAS } from "./core/revocation-rules.ts"
+import { AFFECTED_ISSUING_CAS, INCIDENT_REFERENCES } from "./core/revocation-rules.ts"
 import surveyDataset from "./data/survey-snapshots.json"
 import { prerenderRoutes, renderRouteHtml } from "./prerender.ts"
 import { parseRoute, renderHead, ROUTES, routePath, SITE_ORIGIN, type Route } from "./seo.ts"
@@ -115,6 +115,16 @@ describe("prerendered pages", () => {
     const path = routePath(route)
     describe(path, () => {
       const seo = extractSeo(html)
+
+      it("shows the revised JPRS schedule without a single countdown", () => {
+        const notice = html.match(/<aside class="schedule">([\s\S]*?)<\/aside>/)?.[1] ?? ""
+        expect(notice).toContain(INCIDENT_REFERENCES.jprsNotice)
+        expect(notice).toContain("ACME")
+        expect(notice).toContain(route.lang === "ja" ? "12月19日" : "December 19")
+        expect(notice).toContain(route.lang === "ja" ? "12月22日" : "December 22")
+        expect(notice).toContain(route.lang === "ja" ? "重要インフラ" : "critical infrastructure")
+        expect(html).not.toContain('role="timer"')
+      })
 
       it("replaces every SEO tag exactly once", () => {
         expect(html.match(/<title>/g)).toHaveLength(1)

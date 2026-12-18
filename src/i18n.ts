@@ -7,7 +7,6 @@ export type CutoffLabels = {
   tls: string
   jprs: string
   smime: string
-  revocation: string
 }
 
 export type TimelineSource = "main" | "tlsZip" | "delayed" | "secom" | "nii" | "jprs"
@@ -116,9 +115,7 @@ export type StatsMessages = {
 }
 
 export type Messages = {
-  countdownLabel: string
-  countdownStarted: string
-  days: string
+  schedule: { title: string; dec19: string; dec22: string }
   langSwitch: string
   pagesNav: string
   github: string
@@ -237,16 +234,20 @@ export type Messages = {
 }
 
 const ja: Messages = {
-  countdownLabel: "強制失効まで",
-  countdownStarted: "強制失効 開始済み",
-  days: "日",
+  schedule: {
+    title: "JPRS が一部の証明書の失効を延期（12月18日発表）",
+    dec19:
+      "12月19日には、対象の ACME 対応版がすべて失効します。従来版でも、再発行や更新で新しい証明書が発行済みなら、古い証明書は同日に失効します。",
+    dec22:
+      "12月22日には、残りの対象証明書が失効します。ただし、人命や重要インフラへの重大な影響を JPRS が確認した場合は、セコムトラストシステムズと協議して失効日を決めます。",
+  },
   langSwitch: "表示言語",
   pagesNav: "ページ",
   github: "GitHub リポジトリ",
   tabs: { check: "チェック", stats: "影響統計", lab: "SHA1PRNG ラボ", incident: "対象 CA と経緯" },
   check: {
-    heading: "証明書が 12/19 強制失効の対象か確認する",
-    lead: "SECOM Trust Systems / JPRS / NII UPKI の対象 CA が発行した証明書かを、ホスト名、PEM、SHA-256 からまとめて判定します。",
+    heading: "証明書が強制失効の対象か確認する",
+    lead: "SECOM Trust Systems / JPRS / NII UPKI の対象 CA が発行した証明書かを、ホスト名、PEM、SHA-256 からまとめて判定します。個々の証明書の失効日は判定できません。",
     inputLabel: "確認する対象",
     placeholder:
       "example.jp\nhttps://www.example.ac.jp:8443/\n9F:86:D0:81:…（SHA-256 フィンガープリント）\n-----BEGIN CERTIFICATE-----",
@@ -283,10 +284,10 @@ const ja: Messages = {
   },
   status: { affected: "要再発行", warning: "要確認", safe: "対象外", error: "エラー" },
   reason: {
-    official_list_match: (c) =>
-      `SHA-256 フィンガープリントが Bugzilla #2096366 の公式リスト TLS.zip（152,917 件）に完全一致しました。${c.revocation} 以降に強制失効されます。証明書を再発行して差し替えてください。`,
+    official_list_match: () =>
+      "SHA-256 フィンガープリントが Bugzilla #2096366 の公式リスト TLS.zip（152,917 件）に完全一致しました。強制失効の対象です。新しい証明書に差し替えてください。",
     affected_ca_before_remediation: (c) =>
-      `対象の発行 CA が、修正完了（${c.tls}）より前に発行した TLS 証明書です。${c.revocation} 以降の強制失効の対象範囲に入るため、再発行して差し替えてください。`,
+      `対象の発行 CA が、修正完了（${c.tls}）より前に発行した TLS 証明書です。強制失効の対象のため、再発行して差し替えてください。`,
     affected_smime_before_remediation: (c) =>
       `対象の S/MIME 発行 CA が、修正完了（${c.smime}）より前に発行した証明書です。強制失効の対象範囲に入るため、再発行して差し替えてください。`,
     jprs_margin_window: (c) =>
@@ -384,9 +385,21 @@ const ja: Messages = {
         sources: ["secom", "nii", "jprs"],
       },
       {
+        date: "2026-12-18",
+        event: "JPRS が一部の従来版証明書の失効延期を発表",
+        sources: ["jprs"],
+      },
+      {
         date: "2026-12-19",
-        event: "00:00 JST から強制失効が始まる",
-        sources: ["delayed"],
+        event:
+          "強制失効の開始予定日。JPRS は対象の ACME 対応版すべてと、従来版で新しい証明書が発行済みのものを失効",
+        sources: ["delayed", "jprs"],
+      },
+      {
+        date: "2026-12-22",
+        event:
+          "JPRS は残りの対象証明書のうち、人命や重要インフラへの重大な影響を確認したものを除いて失効させる予定",
+        sources: ["jprs"],
       },
     ],
   },
@@ -430,10 +443,10 @@ const ja: Messages = {
     dailyCaption: "日ごとの推移",
     dailySummary: (date, affected, reissued, unreachable) =>
       `${date} 時点で対象証明書を配信中 ${affected} ホスト、再発行済み ${reissued} ホスト${unreachable === null ? "" : `、接続不可 ${unreachable} ホスト`}`,
-    deadlineLabel: "12/19 00:00 JST 強制失効",
+    deadlineLabel: "12/19 失効開始予定",
     dailyLegendAffected: "対象証明書を配信中",
     dailyLegendReissued: "再発行済み",
-    dailyLegendServed: "失効後も配信中",
+    dailyLegendServed: "12/19 以降も対象証明書を配信中",
     dailyLegendUnreachable: "接続不可",
     dailyLatestAffected: "配信中",
     dailyNoteFirst:
@@ -569,9 +582,13 @@ const ja: Messages = {
 }
 
 const en: Messages = {
-  countdownLabel: "Revocation in",
-  countdownStarted: "Revocation has started",
-  days: "d",
+  schedule: {
+    title: "JPRS postponed some revocations (December 18 update)",
+    dec19:
+      "On December 19 (JST), JPRS will revoke all affected ACME certificates and any affected standard certificates for which it has issued a replacement through reissuance or renewal.",
+    dec22:
+      "On December 22 (JST), JPRS will revoke the remaining affected certificates unless JPRS confirms a serious risk to human life or critical infrastructure. In those cases, JPRS and SECOM Trust Systems will agree on a date separately.",
+  },
   langSwitch: "Language",
   pagesNav: "Pages",
   github: "GitHub repository",
@@ -582,8 +599,8 @@ const en: Messages = {
     incident: "Affected CAs & Timeline",
   },
   check: {
-    heading: "Check certificates against the Dec 19 forced revocation",
-    lead: "Find out in one batch whether certificates were issued by the affected SECOM Trust Systems / JPRS / NII UPKI CAs, from hostnames, PEM or SHA-256.",
+    heading: "Check whether your certificates are affected",
+    lead: "Find out in one batch whether certificates were issued by the affected SECOM Trust Systems / JPRS / NII UPKI CAs, from hostnames, PEM or SHA-256. The checker cannot determine individual revocation dates.",
     inputLabel: "Targets",
     placeholder:
       "example.jp\nhttps://www.example.ac.jp:8443/\n9F:86:D0:81:… (SHA-256 fingerprint)\n-----BEGIN CERTIFICATE-----",
@@ -621,10 +638,10 @@ const en: Messages = {
   },
   status: { affected: "Affected", warning: "Warning", safe: "Safe", error: "Error" },
   reason: {
-    official_list_match: (c) =>
-      `The SHA-256 fingerprint is an exact match in TLS.zip, the official list of 152,917 certificates attached to Bugzilla #2096366. It will be revoked from ${c.revocation}. Reissue and replace this certificate.`,
+    official_list_match: () =>
+      "The SHA-256 fingerprint matches an entry in TLS.zip, the official list of 152,917 certificates attached to Bugzilla #2096366. Replace this affected certificate.",
     affected_ca_before_remediation: (c) =>
-      `This TLS certificate was issued by an affected CA before the fix was deployed (${c.tls}). It falls within the scope of the forced revocation starting ${c.revocation}. Reissue and replace it.`,
+      `This TLS certificate was issued by an affected CA before the fix was deployed (${c.tls}). It is subject to forced revocation. Reissue and replace it.`,
     affected_smime_before_remediation: (c) =>
       `This certificate was issued by an affected S/MIME CA before the fix was deployed (${c.smime}). It falls within the scope of the forced revocation. Reissue and replace it.`,
     jprs_margin_window: (c) =>
@@ -725,9 +742,21 @@ const en: Messages = {
         sources: ["secom", "nii", "jprs"],
       },
       {
+        date: "2026-12-18",
+        event: "JPRS announces a delay for some standard certificates",
+        sources: ["jprs"],
+      },
+      {
         date: "2026-12-19",
-        event: "Forced revocation starts at 00:00 JST",
-        sources: ["delayed"],
+        event:
+          "Revocations are scheduled to begin. JPRS includes all affected ACME certificates and standard certificates with replacements already issued.",
+        sources: ["delayed", "jprs"],
+      },
+      {
+        date: "2026-12-22",
+        event:
+          "JPRS plans to revoke the remaining affected certificates unless it confirms a serious risk to human life or critical infrastructure.",
+        sources: ["jprs"],
       },
     ],
   },
@@ -772,10 +801,10 @@ const en: Messages = {
     dailyCaption: "Daily trend",
     dailySummary: (date, affected, reissued, unreachable) =>
       `As of ${date}: ${affected} hosts still affected, ${reissued} hosts reissued${unreachable === null ? "" : `, ${unreachable} hosts unreachable`}`,
-    deadlineLabel: "12-19 00:00 JST revocation",
+    deadlineLabel: "Dec 19: scheduled start",
     dailyLegendAffected: "Still affected",
     dailyLegendReissued: "Reissued",
-    dailyLegendServed: "Revoked but still served",
+    dailyLegendServed: "Affected certificates served on or after Dec 19",
     dailyLegendUnreachable: "Unreachable",
     dailyLatestAffected: "Affected",
     dailyNoteFirst:
@@ -905,7 +934,7 @@ const en: Messages = {
   byAuthor: "by conao3",
   author: {
     writeupTitle:
-      "Building jprs-secom-revoke: a TypeScript batch checker and SHA1PRNG lab for the Dec 19 forced revocation",
+      "Building jprs-secom-revoke: a TypeScript batch checker and SHA1PRNG lab for the SECOM and JPRS revocations",
     writeupSummary:
       "How the pure TypeScript TLS 1.2 handshake probe works on Cloudflare Workers without openssl, and how OpenJDK SHA1PRNG serial numbers are reproduced.",
     writeupHref: "https://s.conao3.com/blog/2026/97c448",

@@ -13,7 +13,7 @@ const ROOT_DIR = join(dirname(fileURLToPath(import.meta.url)), "..")
 const SHARD_DIR = join(ROOT_DIR, "public", "data", "tls")
 
 function usage(): void {
-  console.log(`jprs-secom-revoke: SECOM / JPRS / NII UPKI 2026-12-19 Revocation Checker
+  console.log(`jprs-secom-revoke: SECOM / JPRS / NII UPKI Revocation Checker
 
 Usage:
   jprs-secom-revoke check [--targets] <target> [target ...]
