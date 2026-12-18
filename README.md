@@ -1,13 +1,15 @@
 # jprs-secom-revoke
 
-Batch TLS and S/MIME certificate revocation checker for the 2026-12-19 SECOM Trust Systems / JPRS / NII UPKI forced revocation incident ([Mozilla Bugzilla #2096366](https://bugzilla.mozilla.org/show_bug.cgi?id=2096366), [Bug #2104473](https://bugzilla.mozilla.org/show_bug.cgi?id=2104473)).
+Batch TLS and S/MIME certificate revocation checker for the SECOM Trust Systems / JPRS / NII UPKI forced revocation incident ([Mozilla Bugzilla #2096366](https://bugzilla.mozilla.org/show_bug.cgi?id=2096366), [Bug #2104473](https://bugzilla.mozilla.org/show_bug.cgi?id=2104473)).
 
 - **Web App:** https://jprs-secom-revoke.conao3.com
 - **License:** Apache-2.0
 
 ## Problem and Solution
 
-SECOM Trust Systems operated issuing CAs whose serial-number generator seeded Java `SHA1PRNG` with a time-dependent value derived from CA startup time. Following Mozilla's determination on 2026-12-11, 141,218 valid TLS certificates (plus 1,961 S/MIME certificates) issued before `2026-11-05T10:57:00Z` across 13 JPRS, SECOM, and NII UPKI issuing CAs are scheduled for forced revocation starting 2026-12-19 00:00 JST.
+SECOM Trust Systems operated issuing CAs whose serial-number generator seeded Java `SHA1PRNG` with a time-dependent value derived from CA startup time. Following Mozilla's determination on 2026-12-11, 141,218 valid TLS certificates (plus 1,961 S/MIME certificates) issued before `2026-11-05T10:57:00Z` across 13 JPRS, SECOM, and NII UPKI issuing CAs are scheduled for forced revocation starting December 19, 2026 (JST).
+
+[JPRS updated its schedule on December 18](https://jprs.jp/pubcert/info/notice/20261213-certificate-reissue.html). All affected ACME certificates and affected standard certificates with replacements already issued remain scheduled for December 19 (JST). The remaining affected JPRS certificates are scheduled for December 22 unless JPRS confirms a serious risk to human life or critical infrastructure. In those cases, JPRS and SECOM Trust Systems will decide the date separately. The checker cannot determine individual revocation dates.
 
 Running `openssl s_client` by hand across dozens of domains and cross-checking issuer names, cutoffs, and the 152,917-line `TLS.zip` list attached to Bugzilla #2096366 is error-prone. `jprs-secom-revoke` checks up to 30 public hosts at once from Cloudflare Workers (or unlimited internal hosts from the local CLI), verifies PEM certificates and SHA-256 fingerprints entirely client-side in the browser, and includes an OpenJDK-exact `SHA1PRNG` reproducibility lab.
 

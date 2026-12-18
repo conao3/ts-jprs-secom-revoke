@@ -20,7 +20,7 @@ const PAGE_COPY: Record<Lang, Record<TabId, PageCopy>> = {
     check: {
       title: "JPRS、セコム、NII UPKI 証明書強制失効チェッカー | jprs-secom-revoke",
       description:
-        "2026年12月19日開始のJPRS、セコムトラストシステムズ、NII UPKI 証明書強制失効の対象かをホスト名、PEM、SHA-256から一括判定。公式TLS.zip（152,917件）と照合でき、PEMとSHA-256はブラウザ内で完結します。",
+        "JPRS、セコム、NII UPKI の証明書が強制失効の対象かをホスト名、PEM、SHA-256 から一括判定。JPRS の一部証明書は12月19日から22日に失効延期。個別の失効日は判定できません。",
       ogImageAlt: "JPRS、セコム、NII UPKI 証明書強制失効チェッカー",
     },
     stats: {
@@ -38,7 +38,7 @@ const PAGE_COPY: Record<Lang, Record<TabId, PageCopy>> = {
     incident: {
       title: "対象 CA 一覧と経緯（JPRS、セコム、NII UPKI 強制失効） | jprs-secom-revoke",
       description:
-        "2026年12月19日強制失効の対象となる JPRS、SECOM、NII UPKI の TLS 13 CA と S/MIME 2 CA の一覧、修正完了時刻の基準、Mozilla Bugzilla #2096366 と #2104473 の経緯と一次情報リンク。",
+        "JPRS の12月19日と22日の失効予定、強制失効の対象となる JPRS、SECOM、NII UPKI の TLS 13 CA と S/MIME 2 CA の一覧、修正完了時刻の基準、Mozilla Bugzilla #2096366 と #2104473 の経緯と一次情報リンク。",
       ogImageAlt: "対象 CA 一覧と経緯（JPRS、セコム、NII UPKI 強制失効）",
     },
   },
@@ -46,7 +46,7 @@ const PAGE_COPY: Record<Lang, Record<TabId, PageCopy>> = {
     check: {
       title: "SECOM / JPRS / NII UPKI Forced Certificate Revocation Checker | jprs-secom-revoke",
       description:
-        "Batch-check hostnames, PEM certificates, and SHA-256 fingerprints against the 2026-12-19 SECOM Trust Systems, JPRS, and NII UPKI forced revocation (152,917 official TLS.zip entries). PEM and SHA-256 stay in your browser.",
+        "Batch-check hostnames, PEM certificates, and SHA-256 fingerprints against the SECOM Trust Systems, JPRS, and NII UPKI forced revocation (152,917 official TLS.zip entries). JPRS postponed some revocations to December 22.",
       ogImageAlt: "SECOM / JPRS / NII UPKI Forced Certificate Revocation Checker",
     },
     stats: {
@@ -64,7 +64,7 @@ const PAGE_COPY: Record<Lang, Record<TabId, PageCopy>> = {
     incident: {
       title: "Affected CAs & Timeline (SECOM / JPRS / NII UPKI Revocation) | jprs-secom-revoke",
       description:
-        "All 13 TLS and 2 S/MIME issuing CAs from JPRS, SECOM Trust Systems, and NII UPKI affected by the 2026-12-19 forced revocation, remediation cutoffs, timeline, and Bugzilla references.",
+        "All 13 TLS and 2 S/MIME issuing CAs from JPRS, SECOM Trust Systems, and NII UPKI affected by forced revocation on the revised schedule, remediation cutoffs, timeline, and Bugzilla references.",
       ogImageAlt: "Affected CAs & Timeline | SECOM / JPRS / NII UPKI",
     },
   },
