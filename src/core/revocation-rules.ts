@@ -1,4 +1,5 @@
 import * as z from "zod"
+import { isIpLiteral, parseIpv6Bytes } from "./ip.ts"
 
 export const AFFECTED_ISSUING_CAS = [
   { cn: "JPRS Organization Validation Authority - G4", brand: "JPRS", certType: "TLS" },
@@ -187,6 +188,11 @@ export function evaluateCertificate(input: EvaluationInput): EvaluationResult {
 }
 
 export function buildOpensslCheckCommand(hostname: string, port = 443): string {
+  if (parseIpv6Bytes(hostname) !== null) {
+    const bare = hostname.replace(/^\[|\]$/g, "").replace(/[^a-fA-F0-9:.]/g, "")
+    return `openssl s_client -connect [${bare}]:${port} </dev/null 2>/dev/null | openssl x509 -noout -issuer -dates -serial -fingerprint -sha256`
+  }
   const safeHost = hostname.replace(/[^a-zA-Z0-9.-]/g, "")
-  return `openssl s_client -connect ${safeHost}:${port} -servername ${safeHost} </dev/null 2>/dev/null | openssl x509 -noout -issuer -dates -serial -fingerprint -sha256`
+  const sniArg = isIpLiteral(safeHost) ? "" : ` -servername ${safeHost}`
+  return `openssl s_client -connect ${safeHost}:${port}${sniArg} </dev/null 2>/dev/null | openssl x509 -noout -issuer -dates -serial -fingerprint -sha256`
 }

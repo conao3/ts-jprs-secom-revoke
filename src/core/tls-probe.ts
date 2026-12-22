@@ -1,3 +1,5 @@
+import { isIpLiteral } from "./ip.ts"
+
 export type TcpConnection = {
   write: (data: Uint8Array) => Promise<void>
   read: () => Promise<Uint8Array | null>
@@ -43,9 +45,13 @@ export function buildTls12ClientHello(hostname: string): Uint8Array {
   const random = new Uint8Array(32)
   crypto.getRandomValues(random)
 
-  const sniEntry = [0x00, ...u16(hostBytes.length), ...hostBytes]
-  const sniList = [...u16(sniEntry.length), ...sniEntry]
-  const extSni = [0x00, 0x00, ...u16(sniList.length), ...sniList]
+  const extSni = isIpLiteral(hostname)
+    ? []
+    : (() => {
+        const sniEntry = [0x00, ...u16(hostBytes.length), ...hostBytes]
+        const sniList = [...u16(sniEntry.length), ...sniEntry]
+        return [0x00, 0x00, ...u16(sniList.length), ...sniList]
+      })()
 
   const groups = [0x00, 0x1d, 0x00, 0x17, 0x00, 0x18] // x25519, secp256r1, secp384r1
   const extGroups = [0x00, 0x0a, ...u16(groups.length + 2), ...u16(groups.length), ...groups]

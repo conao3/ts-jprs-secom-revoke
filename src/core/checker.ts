@@ -13,6 +13,7 @@ import {
   type VerdictReason,
   type VerdictStatus,
 } from "./revocation-rules.ts"
+import { parseIpv4Bytes, parseIpv6Bytes } from "./ip.ts"
 import { lookupSha256InOfficialList, type ShardLoader } from "./sha256-index.ts"
 import { probeTlsCertificates, type TcpConnector } from "./tls-probe.ts"
 import { decodePemCertificates, parseX509Der } from "./x509.ts"
@@ -57,73 +58,176 @@ export const CheckResponseSchema = z.object({
 })
 export type CheckResponse = z.infer<typeof CheckResponseSchema>
 
-const PRIVATE_OR_LOCAL_PATTERNS = [
-  /^localhost$/i,
-  /\.local$/i,
-  /\.internal$/i,
-  /\.localhost$/i,
-  /\.home\.arpa$/i,
-  /\.lan$/i,
-  /^\d{1,3}(?:\.\d{1,3}){3}$/,
-  /^\[.*\]$/,
-  /:/,
-]
+const RESERVED_OR_PRIVATE_SUFFIXES = [
+  "localhost",
+  "local",
+  "internal",
+  "home.arpa",
+  "lan",
+  "intranet",
+  "corp",
+  "home",
+  "private",
+  "localdomain",
+  "test",
+  "invalid",
+  "example",
+  "onion",
+  "alt",
+] as const
+
+const DNS_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
+const PUBLIC_TLD_RE = /^(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/
 
 export type ParsedTarget =
   | { kind: "host"; raw: string; hostname: string; port: number }
   | { kind: "sha256"; raw: string; sha256: string }
   | { kind: "invalid"; raw: string; error: string }
 
-export function parseSingleTarget(rawInput: string): ParsedTarget {
+function parsePort(portStr: string): number | null {
+  if (!/^\d+$/.test(portStr)) return null
+  const port = Number.parseInt(portStr, 10)
+  return Number.isInteger(port) && port >= 1 && port <= 65535 ? port : null
+}
+
+export function parseSingleTarget(
+  rawInput: string,
+  options?: { allowPrivateHosts?: boolean },
+): ParsedTarget {
+  const allowPrivateHosts = options?.allowPrivateHosts ?? false
+  const invalidHostError = allowPrivateHosts
+    ? "Invalid hostname or IP address"
+    : "Invalid public hostname"
+
   const trimmed = rawInput.trim()
   if (!trimmed) return { kind: "invalid", raw: rawInput, error: "Empty target" }
 
-  const shaCandidate = trimmed.replace(/^sha256[:=]/i, "").replace(/:/g, "")
-  if (/^[0-9a-fA-F]{64}$/.test(shaCandidate)) {
+  const hasShaPrefix = /^sha256[:=]/i.test(trimmed)
+  const shaBody = trimmed.replace(/^sha256[:=]/i, "")
+  const shaCandidate = shaBody.replace(/:/g, "")
+  if (!trimmed.startsWith("[") && /^[0-9a-fA-F]{64}$/.test(shaCandidate)) {
     return { kind: "sha256", raw: trimmed, sha256: shaCandidate.toLowerCase() }
+  }
+
+  const isColonHexBytes =
+    /^[0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){2,}$/.test(trimmed) && parseIpv6Bytes(trimmed) === null
+  const isBareHexFingerprint =
+    /^[0-9a-fA-F]+$/.test(trimmed) &&
+    (trimmed.length >= 16 || (!allowPrivateHosts && /[a-fA-F]/.test(trimmed)))
+  if (hasShaPrefix || isColonHexBytes || isBareHexFingerprint) {
+    return {
+      kind: "invalid",
+      raw: trimmed,
+      error: "SHA-256 fingerprint must be 64 hexadecimal characters",
+    }
   }
 
   let candidate = trimmed
   if (/^https?:\/\//i.test(candidate)) {
     try {
       const url = new URL(candidate)
+      if (url.username || url.password) {
+        return { kind: "invalid", raw: trimmed, error: "Invalid URL format" }
+      }
       candidate = url.port ? `${url.hostname}:${url.port}` : url.hostname
     } catch {
       return { kind: "invalid", raw: trimmed, error: "Invalid URL format" }
     }
+  } else if (candidate.includes("://")) {
+    return { kind: "invalid", raw: trimmed, error: "Invalid URL format" }
   } else {
     candidate = candidate.split("/")[0] ?? ""
   }
 
+  if (candidate.startsWith("[")) {
+    const m = /^\[([^\]]+)\](?::(.*))?$/.exec(candidate)
+    if (!m?.[1] || parseIpv6Bytes(m[1]) === null) {
+      return {
+        kind: "invalid",
+        raw: trimmed,
+        error: allowPrivateHosts ? "Invalid IPv6 address format" : invalidHostError,
+      }
+    }
+    let port = 443
+    if (m[2] !== undefined) {
+      const parsedPort = parsePort(m[2])
+      if (parsedPort === null) {
+        return { kind: "invalid", raw: trimmed, error: "Port must be between 1 and 65535" }
+      }
+      port = parsedPort
+    }
+    if (!allowPrivateHosts) {
+      return { kind: "invalid", raw: trimmed, error: invalidHostError }
+    }
+    return { kind: "host", raw: trimmed, hostname: m[1].toLowerCase(), port }
+  }
+
+  if ((candidate.match(/:/g)?.length ?? 0) >= 2) {
+    if (parseIpv6Bytes(candidate) === null || !allowPrivateHosts) {
+      return {
+        kind: "invalid",
+        raw: trimmed,
+        error:
+          allowPrivateHosts && parseIpv6Bytes(candidate) === null
+            ? "Invalid IPv6 address format"
+            : invalidHostError,
+      }
+    }
+    return { kind: "host", raw: trimmed, hostname: candidate.toLowerCase(), port: 443 }
+  }
+
   let hostname = candidate
   let port = 443
-  const portMatch = /^([^:]+):(\d+)$/.exec(candidate)
-  if (portMatch?.[1] && portMatch[2]) {
-    hostname = portMatch[1]
-    port = Number.parseInt(portMatch[2], 10)
-    if (!Number.isInteger(port) || port < 1 || port > 65535) {
-      return { kind: "invalid", raw: trimmed, error: "Port must be between 1 and 65535" }
+  const colonIdx = candidate.indexOf(":")
+  if (colonIdx !== -1) {
+    hostname = candidate.slice(0, colonIdx)
+    const portPart = candidate.slice(colonIdx + 1)
+    if (/^\d+$/.test(portPart)) {
+      const parsedPort = parsePort(portPart)
+      if (parsedPort === null) {
+        return { kind: "invalid", raw: trimmed, error: "Port must be between 1 and 65535" }
+      }
+      port = parsedPort
+    } else {
+      return { kind: "invalid", raw: trimmed, error: invalidHostError }
     }
   }
 
   hostname = hostname.replace(/\.+$/, "").toLowerCase()
+  if (hostname.length === 0 || hostname.length > 253) {
+    return { kind: "invalid", raw: trimmed, error: invalidHostError }
+  }
 
-  if (
-    hostname.length === 0 ||
-    hostname.length > 253 ||
-    !hostname.includes(".") ||
-    !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(
-      hostname,
-    )
-  ) {
-    return { kind: "invalid", raw: trimmed, error: "Invalid public hostname" }
+  if (parseIpv4Bytes(hostname) !== null) {
+    return { kind: "host", raw: trimmed, hostname, port }
+  }
+
+  const labels = hostname.split(".")
+  if (!labels.every((label) => DNS_LABEL_RE.test(label))) {
+    return { kind: "invalid", raw: trimmed, error: invalidHostError }
+  }
+
+  if (labels.length === 1) {
+    if (!allowPrivateHosts || !/[a-z]/.test(hostname)) {
+      return { kind: "invalid", raw: trimmed, error: invalidHostError }
+    }
+    return { kind: "host", raw: trimmed, hostname, port }
   }
 
   return { kind: "host", raw: trimmed, hostname, port }
 }
 
 export function isPublicHostnameAllowed(hostname: string): boolean {
-  return !PRIVATE_OR_LOCAL_PATTERNS.some((re) => re.test(hostname))
+  const normalized = hostname.trim().replace(/\.+$/, "").toLowerCase()
+  if (normalized.length === 0 || normalized.length > 253) return false
+  const labels = normalized.split(".")
+  if (labels.length < 2) return false
+  if (!labels.every((label) => DNS_LABEL_RE.test(label))) return false
+  const tld = labels.at(-1)!
+  if (!PUBLIC_TLD_RE.test(tld)) return false
+  return !RESERVED_OR_PRIVATE_SUFFIXES.some(
+    (suffix) => normalized === suffix || normalized.endsWith(`.${suffix}`),
+  )
 }
 
 const CrtShRowSchema = z.object({
@@ -258,7 +362,7 @@ export async function checkSingleTarget(
   },
 ): Promise<CheckResultItem> {
   const checkedAt = new Date().toISOString()
-  const parsed = parseSingleTarget(rawInput)
+  const parsed = parseSingleTarget(rawInput, { allowPrivateHosts: options.allowPrivateHosts })
 
   if (parsed.kind === "invalid") {
     return errorResult(rawInput.trim() || rawInput, "host", checkedAt, parsed.error)

@@ -11,6 +11,9 @@ import {
 import { containsSha256InShard } from "./sha256-index.ts"
 import { generatePredictableSerialStream, longToJavaSeedBytes, sha1 } from "./sha1prng.ts"
 import { isPublicHostnameAllowed, parseSingleTarget } from "./checker.ts"
+import { isPrivateOrReservedIp } from "./ip.ts"
+import { createNodeTcpConnector } from "./node-transport.ts"
+import { buildTls12ClientHello } from "./tls-probe.ts"
 
 function makeCert(overrides: Partial<CertificateSummary> = {}): CertificateSummary {
   return {
@@ -197,10 +200,112 @@ describe("target parser and SSRF guard", () => {
     })
   })
 
-  it("blocks private and loopback hostnames for web probing", () => {
+  it("accepts single-label internal hosts and IPv6 literals only when allowPrivateHosts is true", () => {
+    expect(parseSingleTarget("localhost").kind).toBe("invalid")
+    expect(parseSingleTarget("[::1]:8443").kind).toBe("invalid")
+
+    expect(parseSingleTarget("localhost", { allowPrivateHosts: true })).toEqual({
+      kind: "host",
+      raw: "localhost",
+      hostname: "localhost",
+      port: 443,
+    })
+    expect(parseSingleTarget("intranet:8443", { allowPrivateHosts: true })).toEqual({
+      kind: "host",
+      raw: "intranet:8443",
+      hostname: "intranet",
+      port: 8443,
+    })
+    expect(parseSingleTarget("[::1]:8443", { allowPrivateHosts: true })).toEqual({
+      kind: "host",
+      raw: "[::1]:8443",
+      hostname: "::1",
+      port: 8443,
+    })
+    expect(
+      parseSingleTarget("https://[2001:db8::1]:8443/health", { allowPrivateHosts: true }),
+    ).toEqual({
+      kind: "host",
+      raw: "https://[2001:db8::1]:8443/health",
+      hostname: "2001:db8::1",
+      port: 8443,
+    })
+    expect(buildOpensslCheckCommand("::1", 8443)).toContain("-connect [::1]:8443 ")
+    expect(buildOpensslCheckCommand("::1", 8443)).not.toContain("-servername")
+  })
+
+  it("reports non-64-character hex fingerprints with a SHA-256 length error", () => {
+    const shortHex = parseSingleTarget("a".repeat(62))
+    expect(shortHex).toEqual({
+      kind: "invalid",
+      raw: "a".repeat(62),
+      error: "SHA-256 fingerprint must be 64 hexadecimal characters",
+    })
+    expect(parseSingleTarget("sha256:1234").kind).toBe("invalid")
+  })
+
+  it("blocks private, reserved, and IPv4 variant hostnames for web probing", () => {
     expect(isPublicHostnameAllowed("jprs.jp")).toBe(true)
-    expect(isPublicHostnameAllowed("localhost")).toBe(false)
-    expect(isPublicHostnameAllowed("127.0.0.1")).toBe(false)
-    expect(isPublicHostnameAllowed("internal.local")).toBe(false)
+    expect(isPublicHostnameAllowed("test.xn--wgv71a119e.jp")).toBe(true)
+    for (const blocked of [
+      "localhost",
+      "127.0.0.1",
+      "127.1",
+      "0177.0.0.1",
+      "0x7f.0.0.1",
+      "2130706433",
+      "::1",
+      "[::1]",
+      "internal.local",
+      "svc.test",
+      "svc.invalid",
+      "svc.example",
+      "db.corp",
+      "nas.home",
+      "gw.private",
+    ]) {
+      expect(isPublicHostnameAllowed(blocked), blocked).toBe(false)
+    }
+  })
+
+  it("omits the SNI extension when building ClientHello for IPv4 or IPv6 literals", () => {
+    const domainHello = buildTls12ClientHello("jprs.jp")
+    const ipv4Hello = buildTls12ClientHello("203.0.113.10")
+    const ipv6Hello = buildTls12ClientHello("2001:db8::1")
+    expect(Buffer.from(domainHello).includes(Buffer.from("jprs.jp"))).toBe(true)
+    expect(Buffer.from(ipv4Hello).includes(Buffer.from("203.0.113.10"))).toBe(false)
+    expect(Buffer.from(ipv6Hello).includes(Buffer.from("2001:db8::1"))).toBe(false)
+  })
+
+  it("rejects private, loopback, link-local, CGNAT, and ULA addresses after DNS resolution in public mode", async () => {
+    for (const ip of [
+      "127.0.0.1",
+      "10.1.2.3",
+      "100.64.1.1",
+      "169.254.169.254",
+      "172.16.0.1",
+      "192.168.1.1",
+      "::1",
+      "fc00::1",
+      "fe80::1",
+      "::ffff:127.0.0.1",
+    ]) {
+      expect(isPrivateOrReservedIp(ip), ip).toBe(true)
+    }
+    expect(isPrivateOrReservedIp("1.1.1.1")).toBe(false)
+    expect(isPrivateOrReservedIp("2606:4700:4700::1111")).toBe(false)
+
+    const connector = createNodeTcpConnector({
+      allowPrivateHosts: false,
+      lookup: (_host, opts, cb) => {
+        if (opts.all) {
+          cb(null, [{ address: "127.0.0.1", family: 4 }])
+        } else {
+          cb(null, "127.0.0.1", 4)
+        }
+      },
+    })
+
+    await expect(connector("rebind.jprs.jp", 443, 500)).rejects.toThrow("private or reserved")
   })
 })
