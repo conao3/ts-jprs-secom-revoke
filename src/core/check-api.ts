@@ -57,7 +57,10 @@ export async function handleCheckRequest(
 
   const parsed = CheckRequestSchema.safeParse(raw)
   if (!parsed.success) {
-    return jsonResponse({ error: "Provide between 1 and 30 valid targets" }, 400)
+    const issue = parsed.error.issues[0]
+    const path = issue && issue.path.length > 0 ? `${issue.path.join(".")}: ` : ""
+    const detail = issue ? `${path}${issue.message}` : "Provide between 1 and 30 valid targets"
+    return jsonResponse({ error: `Invalid check request (${detail})` }, 400)
   }
 
   const results = await runWithConcurrency(parsed.data.targets, 6, (target) =>
@@ -69,4 +72,24 @@ export async function handleCheckRequest(
     }),
   )
   return jsonResponse({ results, checkedAt: new Date().toISOString() })
+}
+
+export async function handleApiRequest(
+  request: Request,
+  transport: Pick<Parameters<typeof checkSingleTarget>[1], "connector" | "loadShard">,
+): Promise<Response | null> {
+  const { pathname } = new URL(request.url)
+  if (pathname === "/api/health") {
+    if (request.method !== "GET") {
+      return jsonResponse({ error: "Use GET for health checks" }, 405, { Allow: "GET" })
+    }
+    return jsonResponse({ ok: true })
+  }
+  if (pathname === "/api/check") {
+    return handleCheckRequest(request, transport)
+  }
+  if (pathname === "/api" || pathname.startsWith("/api/")) {
+    return jsonResponse({ error: "API endpoint not found" }, 404)
+  }
+  return null
 }
