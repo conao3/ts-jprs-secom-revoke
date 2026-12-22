@@ -109,4 +109,42 @@ describe("Cloudflare Worker routing and shard cache", () => {
     expect(second.status).toBe(200)
     expect(fetchFn).toHaveBeenCalledTimes(1)
   })
+
+  it("evicts failed shard fetches so transient asset errors do not poison subsequent checks", async () => {
+    let shouldFail = true
+    const shard = new Uint8Array(32).fill(0xbb)
+    const fetchFn = vi.fn(() => {
+      if (shouldFail) {
+        return Promise.resolve(new Response("Service Unavailable", { status: 503 }))
+      }
+      return Promise.resolve(
+        new Response(shard, {
+          status: 200,
+          headers: { "Content-Type": "application/octet-stream" },
+        }),
+      )
+    })
+    const env = { ASSETS: { fetch: fetchFn } }
+    const body = JSON.stringify({ targets: ["b".repeat(64)] })
+
+    const first = await worker.fetch(
+      new Request("https://checker.test/api/check", { method: "POST", body }),
+      env,
+    )
+    const firstJson = z
+      .object({ results: z.array(z.object({ status: z.string() })) })
+      .parse(await first.json())
+    expect(firstJson.results[0]?.status).toBe("error")
+
+    shouldFail = false
+    const second = await worker.fetch(
+      new Request("https://checker.test/api/check", { method: "POST", body }),
+      env,
+    )
+    const secondJson = z
+      .object({ results: z.array(z.object({ status: z.string() })) })
+      .parse(await second.json())
+    expect(secondJson.results[0]?.status).toBe("affected")
+    expect(fetchFn).toHaveBeenCalledTimes(2)
+  })
 })

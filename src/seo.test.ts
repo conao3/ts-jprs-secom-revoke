@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs"
-import { join } from "node:path"
+import { readdirSync, readFileSync, statSync } from "node:fs"
+import { extname, join, relative } from "node:path"
 import { describe, expect, it } from "vite-plus/test"
 import { AFFECTED_ISSUING_CAS, INCIDENT_REFERENCES } from "./core/revocation-rules.ts"
 import type { CombinedCategoryKey } from "./core/survey.ts"
@@ -297,20 +297,41 @@ describe("prerendered pages", () => {
     expect(css).not.toContain("11.5px")
   })
 
-  it("forbids middle dots (U+00B7, U+30FB) and em dashes (U+2014) in public copy", () => {
+  it("forbids middle dots (U+00B7, U+30FB) and em dashes (U+2014) across src/, public/, README.md, and AGENTS.md", () => {
     const forbidden = /[\u00b7\u30fb\u2014]/
+    const textExts = new Set([
+      ".ts",
+      ".tsx",
+      ".css",
+      ".json",
+      ".html",
+      ".txt",
+      ".xml",
+      ".svg",
+      ".md",
+    ])
+    const collectTextFiles = (dir: string): string[] => {
+      const out: string[] = []
+      for (const entry of readdirSync(dir)) {
+        const full = join(dir, entry)
+        const st = statSync(full)
+        if (st.isDirectory()) {
+          out.push(...collectTextFiles(full))
+        } else if (entry === "_headers" || textExts.has(extname(entry))) {
+          out.push(relative(process.cwd(), full))
+        }
+      }
+      return out
+    }
+
     const files = [
       "index.html",
-      "public/404.html",
-      "public/llms.txt",
-      "src/seo.ts",
-      "src/i18n.ts",
-      "src/ui/Sha1PrngLab.tsx",
-      "src/ui/Stats.tsx",
-      "src/core/survey.ts",
-      "src/ui/Footer.tsx",
-      "src/cli.ts",
+      "README.md",
+      "AGENTS.md",
+      ...collectTextFiles(join(process.cwd(), "src")),
+      ...collectTextFiles(join(process.cwd(), "public")),
     ]
+    expect(files.length).toBeGreaterThan(25)
     for (const rel of files) {
       expect(readFileSync(join(process.cwd(), rel), "utf8"), rel).not.toMatch(forbidden)
     }
