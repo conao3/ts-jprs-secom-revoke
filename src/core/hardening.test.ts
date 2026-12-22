@@ -11,6 +11,12 @@ import {
 import { createNodeTcpConnector } from "./node-transport.ts"
 import { probeTlsCertificates, type TcpConnection } from "./tls-probe.ts"
 import { decodeOid, parseX509Der } from "./x509.ts"
+import {
+  buildTlsIndexShards,
+  EXPECTED_TLS_FINGERPRINTS,
+  SHARD_HEX_CHARS,
+} from "../../scripts/build-tls-index.ts"
+import { containsSha256InShard } from "./sha256-index.ts"
 
 const encoder = new TextEncoder()
 
@@ -252,5 +258,30 @@ describe("TLS certificate probe over a mock transport", () => {
     } finally {
       fetchSpy.mockRestore()
     }
+  })
+
+  it("validates TLS.txt line format, expected count, non-empty shards, and sorted binary output", () => {
+    expect(EXPECTED_TLS_FINGERPRINTS).toBe(152_917)
+    const lines: string[] = []
+    for (const prefix of SHARD_HEX_CHARS) {
+      lines.push(`cert sha256=${prefix}f${"0".repeat(62)}`)
+      lines.push(`cert sha256=${prefix}1${"a".repeat(62)}`)
+    }
+    const built = buildTlsIndexShards(lines.join("\n"), { expectedTotal: 32 })
+    expect(built.totalFingerprints).toBe(32)
+    expect(built.shards.size).toBe(16)
+    expect(containsSha256InShard(built.shards.get("0")!, `01${"a".repeat(62)}`)).toBe(true)
+    expect(containsSha256InShard(built.shards.get("f")!, `ff${"0".repeat(62)}`)).toBe(true)
+
+    expect(() => buildTlsIndexShards("<html>maintenance</html>")).toThrow("Malformed fingerprint")
+    expect(() =>
+      buildTlsIndexShards(`cert sha256=${"a".repeat(64)}`, { expectedTotal: 16 }),
+    ).toThrow("Expected 16")
+    expect(() =>
+      buildTlsIndexShards(`cert sha256=${"a".repeat(64)}`, {
+        expectedTotal: 1,
+        requireAllShardsNonEmpty: true,
+      }),
+    ).toThrow('shard "0" is empty')
   })
 })
