@@ -92,8 +92,7 @@ export function isPrivateOrReservedIp(ip: string): boolean {
 
   const first10Zero = v6.subarray(0, 10).every((b) => b === 0)
   if (first10Zero && v6[10] === 0 && v6[11] === 0) {
-    const restZero = v6.subarray(12, 15).every((b) => b === 0)
-    if (restZero && (v6[15] === 0 || v6[15] === 1)) return true
+    return true
   }
   if (first10Zero && v6[10] === 0xff && v6[11] === 0xff) {
     return isPrivateOrReservedIpv4Octets(v6[12]!, v6[13]!, v6[14]!, v6[15]!)

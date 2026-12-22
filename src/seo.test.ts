@@ -6,7 +6,16 @@ import type { CombinedCategoryKey } from "./core/survey.ts"
 import surveyDataset from "./data/survey-snapshots.json"
 import { MESSAGES } from "./i18n.ts"
 import { prerenderRoutes, prerenderSitemap, renderRouteHtml } from "./prerender.ts"
-import { parseRoute, renderHead, ROUTES, routePath, SITE_ORIGIN, type Route } from "./seo.ts"
+import {
+  parseRoute,
+  renderHead,
+  renderSitemapXml,
+  ROUTES,
+  routePath,
+  SITE_ORIGIN,
+  STATIC_PAGES_LASTMOD,
+  type Route,
+} from "./seo.ts"
 
 const TEMPLATE = readFileSync(join(process.cwd(), "index.html"), "utf8")
 
@@ -290,8 +299,22 @@ describe("prerendered pages", () => {
     }
 
     const sitemap = readFileSync(join(process.cwd(), "public", "sitemap.xml"), "utf8")
-    expect(sitemap).toBe(prerenderSitemap())
+    expect(sitemap).toBe(renderSitemapXml(STATIC_PAGES_LASTMOD, STATIC_PAGES_LASTMOD))
     expect(sitemap).not.toContain("<lastmod>2026-12-14</lastmod>")
+
+    const latestSurveyDate = surveyDataset.snapshots.at(-1)?.dateJst ?? STATIC_PAGES_LASTMOD
+    expect(prerenderSitemap()).toBe(renderSitemapXml(latestSurveyDate, STATIC_PAGES_LASTMOD))
+
+    const futureSitemap = renderSitemapXml("2026-12-24", STATIC_PAGES_LASTMOD)
+    expect(futureSitemap).toContain(
+      `<loc>${SITE_ORIGIN}/stats/</loc>\n    <lastmod>2026-12-24</lastmod>`,
+    )
+    expect(futureSitemap).toContain(
+      `<loc>${SITE_ORIGIN}/en/stats/</loc>\n    <lastmod>2026-12-24</lastmod>`,
+    )
+    expect(futureSitemap).toContain(
+      `<loc>${SITE_ORIGIN}/</loc>\n    <lastmod>${STATIC_PAGES_LASTMOD}</lastmod>`,
+    )
 
     const css = readFileSync(join(process.cwd(), "src", "style.css"), "utf8")
     expect(css).not.toContain("11.5px")

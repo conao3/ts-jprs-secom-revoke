@@ -177,6 +177,7 @@ export function createFsShardLoader(baseDir: string): ShardLoader {
           return new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
         } catch (err) {
           if (typeof err === "object" && err !== null && "code" in err && err.code === "ENOENT") {
+            cache.delete(shardChar)
             return null
           }
           throw err
