@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vite-plus/test"
+import { MESSAGES } from "../i18n.ts"
+import { CUTOFF_LABELS } from "../ui/format.ts"
 import {
   buildOpensslCheckCommand,
+  CertificateSummarySchema,
   evaluateCertificate,
   findAffectedCa,
   type CertificateSummary,
@@ -84,6 +87,34 @@ describe("revocation rules", () => {
     })
     expect(res.status).toBe("safe")
     expect(res.reason).toBe("unaffected_ca")
+  })
+
+  it("fails closed when an affected CA certificate has an unparseable notBefore", () => {
+    expect(() =>
+      evaluateCertificate({
+        cert: makeCert({ notBefore: "not-a-timestamp" }),
+        inOfficialList: false,
+      }),
+    ).toThrow("Invalid certificate notBefore timestamp")
+    expect(
+      CertificateSummarySchema.safeParse(makeCert({ notBefore: "not-a-timestamp" })).success,
+    ).toBe(false)
+  })
+
+  it("renders the S/MIME remediation cutoff for reissued S/MIME certificates", () => {
+    expect(MESSAGES.ja.reason.reissued_after_remediation(CUTOFF_LABELS, "S/MIME")).toContain(
+      CUTOFF_LABELS.smime,
+    )
+    expect(MESSAGES.en.reason.reissued_after_remediation(CUTOFF_LABELS, "S/MIME")).toContain(
+      CUTOFF_LABELS.smime,
+    )
+    expect(MESSAGES.en.reason.reissued_after_remediation(CUTOFF_LABELS, "TLS")).toContain(
+      CUTOFF_LABELS.tls,
+    )
+    expect(MESSAGES.en.stats.warningNote("1")).toContain("1 warning host")
+    expect(MESSAGES.en.stats.warningNote("1")).toContain("is left out")
+    expect(MESSAGES.en.stats.warningNote("2")).toContain("2 warning hosts")
+    expect(MESSAGES.en.stats.warningNote("2")).toContain("are left out")
   })
 
   it("sanitizes openssl check command", () => {

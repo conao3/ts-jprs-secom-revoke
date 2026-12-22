@@ -2,7 +2,9 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vite-plus/test"
 import { AFFECTED_ISSUING_CAS, INCIDENT_REFERENCES } from "./core/revocation-rules.ts"
+import type { CombinedCategoryKey } from "./core/survey.ts"
 import surveyDataset from "./data/survey-snapshots.json"
+import { MESSAGES } from "./i18n.ts"
 import { prerenderRoutes, renderRouteHtml } from "./prerender.ts"
 import { parseRoute, renderHead, ROUTES, routePath, SITE_ORIGIN, type Route } from "./seo.ts"
 
@@ -203,6 +205,28 @@ describe("prerendered pages", () => {
       expect(html, label).toContain(
         "https://github.com/conao3/ts-jprs-secom-revoke/blob/master/src/data/survey-snapshots.json",
       )
+      const combinedKeys: readonly CombinedCategoryKey[] = [
+        "public_univ",
+        "ov_other",
+        "public_local",
+        "public_gov",
+        "listed",
+        "group",
+      ]
+      const topCategory = combinedKeys
+        .map((key) => ({ key, ...latest.combined[key] }))
+        .toSorted((a, b) => b.affectedHosts - a.affectedHosts)[0]
+      if (topCategory && topCategory.affectedHosts > 0) {
+        const expectedLead = MESSAGES[route.lang].stats.whereLead(
+          MESSAGES[route.lang].stats.categories[topCategory.key],
+          topCategory.affectedHosts.toLocaleString("en-US"),
+          topCategory.affectedOrgs.toLocaleString("en-US"),
+          topCategory.affectedOrgs > 0
+            ? (topCategory.affectedHosts / topCategory.affectedOrgs).toFixed(1)
+            : "0",
+        )
+        expect(html, label).toContain(expectedLead)
+      }
       expect(html.match(/<figure[\s>]/g)?.length ?? 0, label).toBeGreaterThanOrEqual(5)
       const text = html.replace(/href="[^"]*"/g, "")
       expect(text, label).not.toMatch(/[a-z0-9-]+\.(?:ac|go|lg|co|or|ed)\.jp\b/)

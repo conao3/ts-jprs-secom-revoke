@@ -819,16 +819,19 @@ function WhereTable({ s, latest }: { s: StatsMessages; latest: SurveySnapshot })
     (a, b) => b.affectedHosts - a.affectedHosts,
   )
   const max = Math.max(1, ...rows.map((row) => row.affectedHosts))
-  const univ = latest.combined.public_univ
+  const top = rows[0]
   return (
     <section>
       <h2>{s.whereHeading}</h2>
       <p className="st-lead">
-        {s.whereLead(
-          fmt(univ.affectedHosts),
-          fmt(univ.affectedOrgs),
-          univ.affectedOrgs > 0 ? (univ.affectedHosts / univ.affectedOrgs).toFixed(1) : "0",
-        )}
+        {top && top.affectedHosts > 0
+          ? s.whereLead(
+              s.categories[top.key],
+              fmt(top.affectedHosts),
+              fmt(top.affectedOrgs),
+              top.affectedOrgs > 0 ? (top.affectedHosts / top.affectedOrgs).toFixed(1) : "0",
+            )
+          : s.whereLeadEmpty}
       </p>
       <div className="table-card table-scroll" data-scroll-x="">
         <table className="data-table st-table">
