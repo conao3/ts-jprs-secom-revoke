@@ -44,12 +44,23 @@ async function toWebRequest(req: IncomingMessage): Promise<Request> {
 function prerenderPlugin(): Plugin {
   let root = ""
   let outDir = ""
+  const assetUrls = new Map<string, string>()
   return {
     name: "jprs-secom-revoke-prerender",
     apply: "build",
     configResolved(config) {
       root = config.root
       outDir = resolve(config.root, config.build.outDir)
+    },
+    writeBundle(_options, bundle) {
+      assetUrls.clear()
+      for (const item of Object.values(bundle)) {
+        if (item.type !== "asset") continue
+        for (const orig of item.originalFileNames) {
+          const key = orig.startsWith("/") ? orig : `/${orig}`
+          assetUrls.set(key, `/${item.fileName}`)
+        }
+      }
     },
     closeBundle: {
       order: "post",
@@ -61,10 +72,15 @@ function prerenderPlugin(): Plugin {
         )
         const template = await readFile(join(outDir, "index.html"), "utf8")
         for (const page of module.prerenderRoutes(template)) {
+          let html = page.html
+          for (const [devUrl, builtUrl] of assetUrls) {
+            html = html.replaceAll(devUrl, builtUrl)
+          }
           const file = join(outDir, page.file)
           await mkdir(dirname(file), { recursive: true })
-          await writeFile(file, page.html)
+          await writeFile(file, html)
         }
+        await writeFile(join(outDir, "sitemap.xml"), module.prerenderSitemap())
       },
     },
   }

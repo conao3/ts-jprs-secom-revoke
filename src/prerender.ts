@@ -1,7 +1,15 @@
 import { createElement } from "react"
 import { renderToString } from "react-dom/server"
 import { App } from "./App.tsx"
-import { renderHead, routePath, ROUTES, type Route } from "./seo.ts"
+import surveyDataset from "./data/survey-snapshots.json"
+import {
+  renderHead,
+  renderSitemapXml,
+  routePath,
+  ROUTES,
+  STATIC_PAGES_LASTMOD,
+  type Route,
+} from "./seo.ts"
 
 const SEO_TAG_PATTERNS = [
   /<title>[\s\S]*?<\/title>/g,
@@ -35,4 +43,9 @@ export function prerenderRoutes(template: string): { file: string; html: string 
     file: routeOutputFile(route),
     html: renderRouteHtml(template, route),
   }))
+}
+
+export function prerenderSitemap(): string {
+  const latestDate = surveyDataset.snapshots.at(-1)?.dateJst ?? STATIC_PAGES_LASTMOD
+  return renderSitemapXml(latestDate, STATIC_PAGES_LASTMOD)
 }

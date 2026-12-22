@@ -110,9 +110,11 @@ export function Sha1PrngLab({ t }: { t: Messages }) {
   }, [])
 
   const update = (patch: Partial<LabQuery>) => {
-    const next = { ...query, ...patch }
-    setQuery(next)
-    history.replaceState(history.state, "", `${location.pathname}${serializeLabQuery(next)}`)
+    setQuery((prev) => {
+      const next = { ...prev, ...patch }
+      history.replaceState(history.state, "", `${location.pathname}${serializeLabQuery(next)}`)
+      return next
+    })
   }
   const setEpochText = (value: string) => update({ epochText: value })
   const epoch = parseEpoch(epochText)

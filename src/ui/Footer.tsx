@@ -1,6 +1,7 @@
 import type { ReactNode } from "react"
 import { ArrowUpRight, BookOpen, Briefcase, GitPullRequest, LayoutGrid } from "lucide-react"
 import { Link } from "react-aria-components"
+import authorIcon from "../assets/icon.jpg"
 import { INCIDENT_REFERENCES } from "../core/revocation-rules.ts"
 import type { Messages } from "../i18n.ts"
 import { GithubIcon } from "./shared.tsx"
@@ -62,7 +63,7 @@ export function Footer({ t }: { t: Messages }) {
             <div className="footer-profile">
               <img
                 className="footer-avatar"
-                src="/icon.jpg"
+                src={authorIcon}
                 alt="conao3"
                 width={40}
                 height={40}

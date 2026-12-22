@@ -5,7 +5,7 @@ import { AFFECTED_ISSUING_CAS, INCIDENT_REFERENCES } from "./core/revocation-rul
 import type { CombinedCategoryKey } from "./core/survey.ts"
 import surveyDataset from "./data/survey-snapshots.json"
 import { MESSAGES } from "./i18n.ts"
-import { prerenderRoutes, renderRouteHtml } from "./prerender.ts"
+import { prerenderRoutes, prerenderSitemap, renderRouteHtml } from "./prerender.ts"
 import { parseRoute, renderHead, ROUTES, routePath, SITE_ORIGIN, type Route } from "./seo.ts"
 
 const TEMPLATE = readFileSync(join(process.cwd(), "index.html"), "utf8")
@@ -266,12 +266,35 @@ describe("prerendered pages", () => {
       ]) {
         expect(footer, `${label} footer ${href}`).toContain(href)
       }
-      expect(footer, label).toContain('src="/icon.jpg"')
+      expect(footer, label).toMatch(/src="\/(?:src\/assets\/icon\.jpg|assets\/icon-[^"]+\.jpg)"/)
+      expect(footer, label).not.toContain('src="/icon.jpg"')
       expect(html.slice(html.indexOf("<main"), html.indexOf("</main>")), label).not.toContain(
-        "/icon.jpg",
+        "icon.jpg",
       )
       expect(html.match(/<h1[\s>]/g), label).toHaveLength(1)
     }
+  })
+
+  it("keeps public/_headers, public/sitemap.xml, and CSS minimum font size aligned with SEO rules", () => {
+    const headers = readFileSync(join(process.cwd(), "public", "_headers"), "utf8")
+    for (const expected of [
+      "/llms.txt\n  Content-Type: text/plain; charset=utf-8",
+      "/robots.txt\n  Content-Type: text/plain; charset=utf-8",
+      "/sitemap.xml\n  Content-Type: application/xml; charset=utf-8",
+      "/favicon.ico\n  Cache-Control: public, max-age=86400, stale-while-revalidate=604800",
+      "/favicon.svg\n  Cache-Control: public, max-age=86400, stale-while-revalidate=604800",
+      "/apple-touch-icon.png\n  Cache-Control: public, max-age=86400, stale-while-revalidate=604800",
+      "/assets/*\n  Cache-Control: public, max-age=31536000, immutable",
+    ]) {
+      expect(headers).toContain(expected)
+    }
+
+    const sitemap = readFileSync(join(process.cwd(), "public", "sitemap.xml"), "utf8")
+    expect(sitemap).toBe(prerenderSitemap())
+    expect(sitemap).not.toContain("<lastmod>2026-12-14</lastmod>")
+
+    const css = readFileSync(join(process.cwd(), "src", "style.css"), "utf8")
+    expect(css).not.toContain("11.5px")
   })
 
   it("forbids middle dots (U+00B7, U+30FB) and em dashes (U+2014) in public copy", () => {
