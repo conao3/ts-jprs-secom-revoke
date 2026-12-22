@@ -131,7 +131,9 @@ async function main(): Promise<number> {
     for (const r of results) {
       const issuer = r.certificate?.issuerCn ?? "-"
       const nb = r.certificate?.notBefore ?? "-"
-      const detail = r.errorMessage ?? r.reason
+      const baseDetail = r.errorMessage ?? r.reason
+      const detail =
+        r.ctError && !r.errorMessage ? `${baseDetail}; CT unverified: ${r.ctError}` : baseDetail
       console.log(
         `${r.status.toUpperCase().padEnd(8)} ${r.input.padEnd(32)} ${issuer.padEnd(44)} ${nb} (${detail})`,
       )

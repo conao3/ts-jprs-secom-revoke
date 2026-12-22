@@ -148,6 +148,7 @@ export type Messages = {
     officialBadge: string
     officialBadgeTitle: string
     cdnEdge: string
+    ctUnverifiedBadge: string
     kindSha256: string
     kindPem: string
     details: (target: string) => string
@@ -169,6 +170,7 @@ export type Messages = {
     ctHits: string
     ctIssuer: string
     ctSerial: string
+    ctUnverified: (error: string) => string
     remediation: string
     remediationFor: (brand: string) => string
     opensslTitle: string
@@ -279,6 +281,7 @@ const ja: Messages = {
     officialBadge: "TLS.zip 一致",
     officialBadgeTitle: "Bugzilla #2096366 の公式リスト TLS.zip に SHA-256 が完全一致",
     cdnEdge: "CDN エッジ",
+    ctUnverifiedBadge: "CT 未確認",
     kindSha256: "SHA-256 フィンガープリント照合",
     kindPem: "PEM（ブラウザ内で解析）",
     details: (target) => `${target} の詳細`,
@@ -318,6 +321,8 @@ const ja: Messages = {
     ctHits: "CT ログで見つかった対象証明書",
     ctIssuer: "発行 CA",
     ctSerial: "シリアル番号",
+    ctUnverified: (error) =>
+      `CT ログ (crt.sh) を照会できなかったため、オリジン証明書の有無は未確認です（${error}）。`,
     remediation: "再発行の案内",
     remediationFor: (brand) => `${brand} の案内`,
     opensslTitle: "手元で確認する",
@@ -634,6 +639,7 @@ const en: Messages = {
     officialBadgeTitle:
       "SHA-256 is an exact match in the official TLS.zip list of Bugzilla #2096366",
     cdnEdge: "CDN edge",
+    ctUnverifiedBadge: "CT unverified",
     kindSha256: "SHA-256 fingerprint lookup",
     kindPem: "PEM (parsed in your browser)",
     details: (target) => `Details for ${target}`,
@@ -674,6 +680,8 @@ const en: Messages = {
     ctHits: "Affected certificates found in CT logs",
     ctIssuer: "Issuing CA",
     ctSerial: "Serial number",
+    ctUnverified: (error) =>
+      `Could not query CT logs (crt.sh), so origin certificates behind a CDN or proxy remain unverified (${error}).`,
     remediation: "Reissue instructions",
     remediationFor: (brand) => `${brand} notice`,
     opensslTitle: "Verify it yourself",

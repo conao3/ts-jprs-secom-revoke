@@ -46,6 +46,7 @@ export const CheckResultItemSchema = z.object({
   isCdnEdgeIssuer: z.boolean(),
   certificate: CertificateSummarySchema.nullable(),
   ctAffectedHits: z.array(CtHitSchema),
+  ctError: z.string().nullable().optional(),
   opensslCommand: z.string().nullable(),
   errorMessage: z.string().nullable(),
   checkedAt: z.string(),
@@ -238,16 +239,38 @@ const CrtShRowSchema = z.object({
   serial_number: z.string(),
 })
 
-export async function queryCtAffectedCerts(hostname: string): Promise<CtHit[]> {
+export type CtQueryOutcome = {
+  hits: CtHit[]
+  error: string | null
+}
+
+export function extractIssuerCnFromDn(dn: string): string {
+  const quoted = /(?:^|[,;/]\s*)CN="((?:\\.|[^"\\])*)"/i.exec(dn)
+  if (quoted?.[1] !== undefined) {
+    return quoted[1].replace(/\\(.)/g, "$1").trim()
+  }
+  const plain = /(?:^|[,;/]\s*)CN=((?:\\.|[^,;/\\])*)/i.exec(dn)
+  if (plain?.[1] !== undefined) {
+    return plain[1].replace(/\\(.)/g, "$1").trim()
+  }
+  return ""
+}
+
+export async function queryCtAffectedCerts(hostname: string): Promise<CtQueryOutcome> {
   try {
     const url = `https://crt.sh/?q=${encodeURIComponent(hostname)}&output=json`
     const resp = await fetch(url, {
       headers: { Accept: "application/json" },
       signal: AbortSignal.timeout(6000),
     })
-    if (!resp.ok) return []
-    const parsed = z.array(CrtShRowSchema).safeParse(await resp.json())
-    if (!parsed.success) return []
+    if (!resp.ok) {
+      return { hits: [], error: `crt.sh returned HTTP ${resp.status}` }
+    }
+    const raw: unknown = await resp.json()
+    const parsed = z.array(CrtShRowSchema).safeParse(raw)
+    if (!parsed.success) {
+      return { hits: [], error: "crt.sh returned an unexpected response format" }
+    }
 
     const nowMs = Date.now()
     const cutoffMs = Date.parse(TLS_REMEDIATION_UTC)
@@ -255,8 +278,7 @@ export async function queryCtAffectedCerts(hostname: string): Promise<CtHit[]> {
     const hits: CtHit[] = []
 
     for (const row of parsed.data) {
-      const cnMatch = /CN=([^,]+)/.exec(row.issuer_name)
-      const issuerCn = cnMatch?.[1]?.trim() ?? ""
+      const issuerCn = extractIssuerCnFromDn(row.issuer_name)
       if (!findAffectedCa(issuerCn)) continue
 
       const nbStr = row.not_before.endsWith("Z") ? row.not_before : `${row.not_before}Z`
@@ -280,9 +302,10 @@ export async function queryCtAffectedCerts(hostname: string): Promise<CtHit[]> {
       if (hits.length >= 10) break
     }
 
-    return hits
-  } catch {
-    return []
+    return { hits, error: null }
+  } catch (err) {
+    const msg = err instanceof Error && err.message ? err.message : "request failed"
+    return { hits: [], error: `crt.sh query failed (${msg})` }
   }
 }
 
@@ -439,9 +462,12 @@ export async function checkSingleTarget(
     let matchedBrand: AffectedBrand | null = ev.matchedBrand
     let matchedCertType: AffectedCertType | null = ev.matchedCertType
     let ctAffectedHits: CtHit[] = []
+    let ctError: string | null = null
 
     if (options.includeCt && status === "safe") {
-      ctAffectedHits = await queryCtAffectedCerts(hostname)
+      const ct = await queryCtAffectedCerts(hostname)
+      ctAffectedHits = ct.hits
+      ctError = ct.error
       if (ctAffectedHits.length > 0) {
         status = "warning"
         reason = "ct_affected_behind_proxy"
@@ -464,6 +490,7 @@ export async function checkSingleTarget(
       isCdnEdgeIssuer: ev.isCdnEdgeIssuer,
       certificate: cert,
       ctAffectedHits,
+      ...(ctError ? { ctError } : {}),
       opensslCommand,
       errorMessage: null,
       checkedAt,

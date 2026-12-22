@@ -1,9 +1,16 @@
 import { createHash } from "node:crypto"
+import { EventEmitter } from "node:events"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { handleCheckRequest } from "./check-api.ts"
-import { CheckResponseSchema, checkPemCertificatesLocally } from "./checker.ts"
+import {
+  CheckResponseSchema,
+  checkPemCertificatesLocally,
+  extractIssuerCnFromDn,
+  queryCtAffectedCerts,
+} from "./checker.ts"
+import { createNodeTcpConnector } from "./node-transport.ts"
 import { probeTlsCertificates, type TcpConnection } from "./tls-probe.ts"
-import { parseX509Der } from "./x509.ts"
+import { decodeOid, parseX509Der } from "./x509.ts"
 
 const encoder = new TextEncoder()
 
@@ -178,6 +185,72 @@ describe("TLS certificate probe over a mock transport", () => {
       expect(stalled.close).toHaveBeenCalledOnce()
     } finally {
       vi.useRealTimers()
+    }
+  })
+
+  it("ignores non-fatal TLS warning alerts and explains protocol_version alert 70", async () => {
+    const warningAlert = new Uint8Array([0x15, 3, 3, 0, 2, 1, 112])
+    const certRecord = new Uint8Array([0x16, 3, 3, 0, 12, 0x0b, 0, 0, 8, 0, 0, 5, 0, 0, 2, 0x30, 0])
+    const { conn } = mockTransport(
+      warningAlert.subarray(0, 6),
+      warningAlert.subarray(6),
+      certRecord,
+    )
+    await expect(
+      probeTlsCertificates("example.test", 443, () => Promise.resolve(conn)),
+    ).resolves.toEqual([new Uint8Array([0x30, 0])])
+
+    const fatal70 = mockTransport(new Uint8Array([0x15, 3, 3, 0, 2, 2, 70]))
+    await expect(
+      probeTlsCertificates("example.test", 443, () => Promise.resolve(fatal70.conn)),
+    ).rejects.toThrow("code 70 protocol_version")
+
+    const ccs = mockTransport(new Uint8Array([0x14, 3, 3, 0, 1, 1]))
+    await expect(
+      probeTlsCertificates("example.test", 443, () => Promise.resolve(ccs.conn)),
+    ).rejects.toThrow("encrypted handshake")
+  })
+
+  it("decodes X.690 2.x multibyte OIDs, survives repeated socket errors, and surfaces CT errors", async () => {
+    expect(decodeOid(new Uint8Array([0x88, 0x37, 0x03]), 0, 3)).toBe("2.999.3")
+    expect(() => decodeOid(new Uint8Array([0x88]), 0, 1)).toThrow("Unterminated")
+    expect(
+      extractIssuerCnFromDn('C=JP, O="SECOM Trust Systems CO.,LTD.", CN="JPRS OV RSA CA 2024 G1"'),
+    ).toBe("JPRS OV RSA CA 2024 G1")
+
+    class FakeSocket extends EventEmitter {
+      destroyed = false
+      write(_data: Uint8Array, cb?: (err?: Error | null) => void) {
+        cb?.(null)
+        return true
+      }
+      destroy(err?: Error) {
+        this.destroyed = true
+        if (err) this.emit("error", err)
+        return this
+      }
+    }
+    const fake = new FakeSocket()
+    const connector = createNodeTcpConnector({
+      createSocket: () => fake,
+    })
+    const connPromise = connector("localhost", 443, 1000)
+    fake.emit("connect")
+    const conn = await connPromise
+    fake.emit("data", Buffer.from([1, 2]))
+    fake.emit("error", new Error("first reset"))
+    fake.emit("error", new Error("second reset"))
+    await expect(conn.read()).resolves.toEqual(new Uint8Array([1, 2]))
+    await expect(conn.read()).rejects.toThrow("first reset")
+
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response("Bad Gateway", { status: 502 }))
+    try {
+      const ct = await queryCtAffectedCerts("jprs.jp")
+      expect(ct).toEqual({ hits: [], error: "crt.sh returned HTTP 502" })
+    } finally {
+      fetchSpy.mockRestore()
     }
   })
 })

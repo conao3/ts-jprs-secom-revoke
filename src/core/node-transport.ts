@@ -6,14 +6,27 @@ import { isIpLiteral, isPrivateOrReservedIp } from "./ip.ts"
 import type { ShardLoader } from "./sha256-index.ts"
 import type { TcpConnection, TcpConnector } from "./tls-probe.ts"
 
+export type SocketLike = {
+  readonly destroyed: boolean
+  write(data: Uint8Array, cb?: (err?: Error | null) => void): boolean
+  destroy(error?: Error): unknown
+  once(event: "connect", listener: () => void): unknown
+  on(event: "data", listener: (buf: Buffer | string) => void): unknown
+  on(event: "end" | "close", listener: () => void): unknown
+  on(event: "error", listener: (err: Error) => void): unknown
+}
+
 export type NodeTcpConnectorOptions = {
   allowPrivateHosts?: boolean
   lookup?: net.LookupFunction
+  createSocket?: (options: net.NetConnectOpts) => SocketLike
 }
 
 export function createNodeTcpConnector(options?: NodeTcpConnectorOptions): TcpConnector {
   const allowPrivateHosts = options?.allowPrivateHosts ?? true
   const baseLookup: net.LookupFunction = options?.lookup ?? dns.lookup
+  const connectSocket: (options: net.NetConnectOpts) => SocketLike =
+    options?.createSocket ?? net.createConnection
 
   return (hostname, port, timeoutMs) =>
     new Promise<TcpConnection>((resolve, reject) => {
@@ -49,16 +62,27 @@ export function createNodeTcpConnector(options?: NodeTcpConnectorOptions): TcpCo
             })
           }
 
-      const socket = net.createConnection({
+      const socket = connectSocket({
         host: hostname,
         port,
         ...(customLookup ? { lookup: customLookup } : {}),
       })
       const chunks: Uint8Array[] = []
       let ended = false
+      let connected = false
+      let settled = false
       let socketError: Error | null = null
       let waitingResolve: ((value: Uint8Array | null) => void) | null = null
       let waitingReject: ((err: Error) => void) | null = null
+
+      const flushPendingReadAsEof = () => {
+        if (waitingResolve) {
+          const res = waitingResolve
+          waitingResolve = null
+          waitingReject = null
+          res(null)
+        }
+      }
 
       const timer = setTimeout(() => {
         socket.destroy(new Error(`TCP connection timed out after ${timeoutMs}ms`))
@@ -66,9 +90,16 @@ export function createNodeTcpConnector(options?: NodeTcpConnectorOptions): TcpCo
 
       socket.once("connect", () => {
         clearTimeout(timer)
+        if (settled) return
+        connected = true
+        settled = true
         resolve({
           write: (data) =>
             new Promise<void>((res, rej) => {
+              if (ended || socket.destroyed) {
+                rej(socketError ?? new Error("Socket is closed"))
+                return
+              }
               socket.write(data, (err) => (err ? rej(err) : res()))
             }),
           read: () => {
@@ -81,6 +112,8 @@ export function createNodeTcpConnector(options?: NodeTcpConnectorOptions): TcpCo
             })
           },
           close: () => {
+            ended = true
+            flushPendingReadAsEof()
             socket.destroy()
             return Promise.resolve()
           },
@@ -102,33 +135,26 @@ export function createNodeTcpConnector(options?: NodeTcpConnectorOptions): TcpCo
 
       socket.on("end", () => {
         ended = true
-        if (waitingResolve) {
-          const res = waitingResolve
-          waitingResolve = null
-          waitingReject = null
-          res(null)
-        }
+        flushPendingReadAsEof()
       })
 
       socket.on("close", () => {
         ended = true
-        if (waitingResolve) {
-          const res = waitingResolve
-          waitingResolve = null
-          waitingReject = null
-          res(null)
-        }
+        flushPendingReadAsEof()
       })
 
-      socket.once("error", (err) => {
+      socket.on("error", (err) => {
         clearTimeout(timer)
-        socketError = err
+        if (!socketError) {
+          socketError = err
+        }
         if (waitingReject) {
           const rej = waitingReject
           waitingResolve = null
           waitingReject = null
-          rej(err)
-        } else {
+          rej(socketError)
+        } else if (!connected && !settled) {
+          settled = true
           reject(err)
         }
       })
@@ -141,17 +167,24 @@ export const publicNodeTcpConnector: TcpConnector = createNodeTcpConnector({
 })
 
 export function createFsShardLoader(baseDir: string): ShardLoader {
-  const cache = new Map<string, Uint8Array>()
-  return async (shardChar) => {
-    const cached = cache.get(shardChar)
-    if (cached) return cached
-    try {
-      const data = await readFile(join(baseDir, `${shardChar}.bin`))
-      const bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
-      cache.set(shardChar, bytes)
-      return bytes
-    } catch {
-      return null
+  const cache = new Map<string, Promise<Uint8Array | null>>()
+  return (shardChar) => {
+    let pending = cache.get(shardChar)
+    if (!pending) {
+      pending = (async () => {
+        try {
+          const data = await readFile(join(baseDir, `${shardChar}.bin`))
+          return new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+        } catch (err) {
+          if (typeof err === "object" && err !== null && "code" in err && err.code === "ENOENT") {
+            return null
+          }
+          throw err
+        }
+      })()
+      cache.set(shardChar, pending)
+      pending.catch(() => cache.delete(shardChar))
     }
+    return pending
   }
 }

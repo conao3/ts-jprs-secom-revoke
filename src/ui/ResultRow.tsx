@@ -94,6 +94,11 @@ export function ResultRow({
             {item.matchedBrand && <span className="chip">{item.matchedBrand}</span>}
             {item.matchedCertType === "S/MIME" && <span className="chip">S/MIME</span>}
             {item.isCdnEdgeIssuer && <span className="chip chip-muted">{t.check.cdnEdge}</span>}
+            {item.ctError && (
+              <span className="chip chip-muted" title={item.ctError}>
+                {t.check.ctUnverifiedBadge}
+              </span>
+            )}
             {item.kind === "pem" && (
               <span className="chip chip-muted" title={t.check.kindPem}>
                 PEM
@@ -120,6 +125,11 @@ export function ResultRow({
             <p className="verdict-error">
               <span>{t.detail.error}</span>
               <code className="mono">{item.errorMessage}</code>
+            </p>
+          )}
+          {item.ctError && (
+            <p className="verdict-error">
+              <span>{t.detail.ctUnverified(item.ctError)}</span>
             </p>
           )}
           {item.isCdnEdgeIssuer && item.status === "safe" && <p>{t.cdnEdgeNote}</p>}
