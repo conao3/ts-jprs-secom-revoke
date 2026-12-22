@@ -11,6 +11,8 @@
 
 ## Verification
 
+Run these inside `nix develop`; its shell hook sets `TSRS_BINARY` so that type-aware lint works on NixOS.
+
 ```bash
 pnpm run build:index
 pnpm exec vp check

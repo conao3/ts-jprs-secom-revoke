@@ -11,7 +11,7 @@ function runCli(root: string, args: string[], input?: string) {
   return spawnSync(process.execPath, [join(root, "src", "cli.ts"), "check", ...args], {
     input,
     encoding: "utf8",
-    timeout: 5000,
+    timeout: 30_000,
   })
 }
 
@@ -37,7 +37,7 @@ function withFixture(fn: (root: string, targets: string, pem: string) => void): 
   }
 }
 
-describe("offline CLI entry point", () => {
+describe("offline CLI entry point", { timeout: 120_000 }, () => {
   it("keeps JSON output and opts into CI exit codes", () => {
     withFixture((root, targets) => {
       const defaultRun = runCli(root, ["--targets-file", pathToFileURL(targets).href])

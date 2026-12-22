@@ -101,5 +101,7 @@ export default defineConfig({
     options: { typeAware: true, typeCheck: true },
   },
   test: { include: ["src/**/*.test.ts"] },
-  run: { tasks: { check: { command: "vp check && vp test" } } },
+  run: {
+    tasks: { check: { command: "vp check && vp test", cache: { untrackedEnv: ["TSRS_BINARY"] } } },
+  },
 })
