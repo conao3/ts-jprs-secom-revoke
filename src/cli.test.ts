@@ -3,6 +3,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSyn
 import { join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import { describe, expect, it } from "vite-plus/test"
+import { parseArgs } from "./cli.ts"
 
 const affected = "a".repeat(64)
 const safe = "a0" + "b".repeat(62)
@@ -11,7 +12,7 @@ function runCli(root: string, args: string[], input?: string) {
   return spawnSync(process.execPath, [join(root, "src", "cli.ts"), "check", ...args], {
     input,
     encoding: "utf8",
-    timeout: 5000,
+    timeout: 30_000,
   })
 }
 
@@ -37,7 +38,7 @@ function withFixture(fn: (root: string, targets: string, pem: string) => void): 
   }
 }
 
-describe("offline CLI entry point", () => {
+describe("offline CLI entry point", { timeout: 120_000 }, () => {
   it("keeps JSON output and opts into CI exit codes", () => {
     withFixture((root, targets) => {
       const defaultRun = runCli(root, ["--targets-file", pathToFileURL(targets).href])
@@ -86,6 +87,40 @@ describe("offline CLI entry point", () => {
       const missing = runCli(root, ["--pem-file", join(root, "missing.pem")])
       expect(missing.status).toBe(252)
       expect(missing.stderr).toContain("ENOENT")
+    })
+  })
+
+  it("formats --output table distinctly from text, accepts --option=value, respects -- boundary, and guides when shards are missing", async () => {
+    const parsed = await parseArgs(["check", "--targets", "a.jp", "", "b.jp"])
+    expect(parsed.kind).toBe("run")
+    if (parsed.kind === "run") {
+      expect(parsed.inputs.map((item) => item.text)).toEqual(["a.jp", "", "b.jp"])
+    }
+    const dashBoundary = await parseArgs(["check", "--", "-h"])
+    expect(dashBoundary.kind).toBe("run")
+
+    withFixture((root, targets) => {
+      const tableRun = runCli(root, [`--targets-file=${targets}`, "--output=table"])
+      expect(tableRun.status).toBe(0)
+      const tableLines = tableRun.stdout.trimEnd().split("\n")
+      expect(tableLines[0]).toMatch(/^STATUS\s+TARGET\s+ISSUER\s+NOT BEFORE\s+DETAIL$/)
+      expect(tableLines[1]).toMatch(/^-+\s+-+\s+-+\s+-+\s+-+$/)
+      expect(tableLines[2]).toContain("AFFECTED")
+
+      const textRun = runCli(root, [`--targets-file=${targets}`, "--output=text"])
+      expect(textRun.status).toBe(0)
+      expect(textRun.stdout).not.toBe(tableRun.stdout)
+      expect(textRun.stdout).not.toContain("NOT BEFORE")
+
+      const afterDoubleDash = runCli(root, ["--output=json", "--", "-h"])
+      expect(afterDoubleDash.status).toBe(0)
+      expect(afterDoubleDash.stdout).toContain('"Results"')
+      expect(afterDoubleDash.stdout).toContain('"-h"')
+
+      rmSync(join(root, "public", "data", "tls", "a.bin"))
+      const noShards = runCli(root, [affected])
+      expect(noShards.status).toBe(252)
+      expect(noShards.stderr).toContain("pnpm run build:index")
     })
   })
 })

@@ -1,11 +1,15 @@
 import "./zod-init.ts"
 import { connect } from "cloudflare:sockets"
-import { handleCheckRequest, jsonResponse } from "./core/check-api.ts"
+import { handleApiRequest } from "./core/check-api.ts"
 import type { ShardLoader } from "./core/sha256-index.ts"
 import type { TcpConnector } from "./core/tls-probe.ts"
 
-interface Env {
-  ASSETS: Fetcher
+export interface AssetsFetcher {
+  fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>
+}
+
+export interface Env {
+  ASSETS: AssetsFetcher
 }
 
 const workerTcpConnector: TcpConnector = async (hostname, port, timeoutMs) => {
@@ -30,6 +34,7 @@ const workerTcpConnector: TcpConnector = async (hostname, port, timeoutMs) => {
     ) {
       throw new Error(
         "Cloudflare-proxied or restricted host: raw TCP probe is blocked by Cloudflare Workers. Check your origin server with the openssl command or local CLI.",
+        { cause: err },
       )
     }
     throw err
@@ -65,34 +70,41 @@ const workerTcpConnector: TcpConnector = async (hostname, port, timeoutMs) => {
   }
 }
 
-function createAssetsShardLoader(assets: Fetcher): ShardLoader {
-  const cache = new Map<string, Uint8Array>()
-  return async (shardChar) => {
-    const cached = cache.get(shardChar)
-    if (cached) return cached
-    const resp = await assets.fetch(new Request(`https://assets.local/data/tls/${shardChar}.bin`))
-    if (!resp.ok || resp.headers.get("Content-Type")?.includes("text/html")) return null
-    const bytes = new Uint8Array(await resp.arrayBuffer())
-    cache.set(shardChar, bytes)
-    return bytes
+const shardCaches = new WeakMap<AssetsFetcher, Map<string, Promise<Uint8Array | null>>>()
+
+export function getAssetsShardLoader(assets: AssetsFetcher): ShardLoader {
+  let cache = shardCaches.get(assets)
+  if (!cache) {
+    cache = new Map<string, Promise<Uint8Array | null>>()
+    shardCaches.set(assets, cache)
+  }
+  return (shardChar) => {
+    let pending = cache.get(shardChar)
+    if (!pending) {
+      pending = (async () => {
+        const resp = await assets.fetch(
+          new Request(`https://assets.local/data/tls/${shardChar}.bin`),
+        )
+        if (!resp.ok || resp.headers.get("Content-Type")?.includes("text/html")) {
+          cache.delete(shardChar)
+          return null
+        }
+        return new Uint8Array(await resp.arrayBuffer())
+      })()
+      cache.set(shardChar, pending)
+      pending.catch(() => cache.delete(shardChar))
+    }
+    return pending
   }
 }
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    const url = new URL(request.url)
-
-    if (url.pathname === "/api/health" && request.method === "GET") {
-      return jsonResponse({ ok: true })
-    }
-
-    if (url.pathname === "/api/check") {
-      return handleCheckRequest(request, {
-        connector: workerTcpConnector,
-        loadShard: createAssetsShardLoader(env.ASSETS),
-      })
-    }
-
+    const apiResponse = await handleApiRequest(request, {
+      connector: workerTcpConnector,
+      loadShard: getAssetsShardLoader(env.ASSETS),
+    })
+    if (apiResponse) return apiResponse
     return env.ASSETS.fetch(request)
   },
 }

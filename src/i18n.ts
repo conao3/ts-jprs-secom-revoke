@@ -1,4 +1,4 @@
-import type { VerdictReason, VerdictStatus } from "./core/revocation-rules.ts"
+import type { AffectedCertType, VerdictReason, VerdictStatus } from "./core/revocation-rules.ts"
 import type { CombinedCategoryKey, ForwardGroupKey } from "./core/survey.ts"
 
 export type Lang = "ja" | "en"
@@ -90,7 +90,8 @@ export type StatsMessages = {
   extendedShort: string
   granularity: Record<"prefecture" | "activetk_gov", (pt: string) => string>
   whereHeading: string
-  whereLead: (hosts: string, orgs: string, perOrg: string) => string
+  whereLead: (category: string, hosts: string, orgs: string, perOrg: string) => string
+  whereLeadEmpty: string
   colCategory: string
   colOrgs: string
   colHosts: string
@@ -147,12 +148,13 @@ export type Messages = {
     officialBadge: string
     officialBadgeTitle: string
     cdnEdge: string
+    ctUnverifiedBadge: string
     kindSha256: string
     kindPem: string
     details: (target: string) => string
   }
   status: Record<VerdictStatus, string>
-  reason: Record<VerdictReason, (c: CutoffLabels) => string>
+  reason: Record<VerdictReason, (c: CutoffLabels, certType?: AffectedCertType | null) => string>
   cdnEdgeNote: string
   detail: {
     subject: string
@@ -168,6 +170,7 @@ export type Messages = {
     ctHits: string
     ctIssuer: string
     ctSerial: string
+    ctUnverified: (error: string) => string
     remediation: string
     remediationFor: (brand: string) => string
     opensslTitle: string
@@ -278,6 +281,7 @@ const ja: Messages = {
     officialBadge: "TLS.zip 一致",
     officialBadgeTitle: "Bugzilla #2096366 の公式リスト TLS.zip に SHA-256 が完全一致",
     cdnEdge: "CDN エッジ",
+    ctUnverifiedBadge: "CT 未確認",
     kindSha256: "SHA-256 フィンガープリント照合",
     kindPem: "PEM（ブラウザ内で解析）",
     details: (target) => `${target} の詳細`,
@@ -294,8 +298,8 @@ const ja: Messages = {
       `修正完了（${c.tls}）より後の発行ですが、JPRS の案内は ${c.jprs} までの発行分を対象としています。JPRS の案内で対象かどうかを確認してください。`,
     ct_affected_behind_proxy: (c) =>
       `いま応答している証明書は対象外です。ただし CT ログに、同じホスト名で対象 CA が ${c.tls} より前に発行した有効期限内の証明書があります。CDN やプロキシの背後のオリジンサーバーで使っていないか確認してください。`,
-    reissued_after_remediation: (c) =>
-      `対象の発行 CA の証明書ですが、修正完了（${c.tls}）より後に発行されているため、強制失効の対象外です。`,
+    reissued_after_remediation: (c, certType) =>
+      `対象の発行 CA の証明書ですが、修正完了（${certType === "S/MIME" ? c.smime : c.tls}）より後に発行されているため、強制失効の対象外です。`,
     unaffected_ca: () => "発行 CA が対象の 15 CA に含まれないため、強制失効の対象外です。",
     sha256_not_in_official_list: () =>
       "このフィンガープリントは TLS.zip に含まれていません。TLS.zip は TLS 証明書だけを収録しているため、S/MIME 証明書は PEM を貼り付けて確認してください。",
@@ -317,6 +321,8 @@ const ja: Messages = {
     ctHits: "CT ログで見つかった対象証明書",
     ctIssuer: "発行 CA",
     ctSerial: "シリアル番号",
+    ctUnverified: (error) =>
+      `CT ログ (crt.sh) を照会できなかったため、オリジン証明書の有無は未確認です（${error}）。`,
     remediation: "再発行の案内",
     remediationFor: (brand) => `${brand} の案内`,
     opensslTitle: "手元で確認する",
@@ -491,8 +497,9 @@ const ja: Messages = {
       activetk_gov: (pt) => `1 ドメイン = ${pt} pt`,
     },
     whereHeading: "影響ホストの分布",
-    whereLead: (hosts, orgs, perOrg) =>
-      `影響ホストが最も集中しているのは大学と研究機関で、${orgs} 組織に ${hosts} ホスト（1 組織あたり約 ${perOrg}）あります。`,
+    whereLead: (category, hosts, orgs, perOrg) =>
+      `影響ホストが最も集中しているのは${category}で、${orgs} 組織に ${hosts} ホスト（1 組織あたり約 ${perOrg}）あります。`,
+    whereLeadEmpty: "現在、対象証明書を配信中のホストはどの区分にも確認されていません。",
     colCategory: "区分",
     colOrgs: "影響組織",
     colHosts: "影響ホスト",
@@ -632,6 +639,7 @@ const en: Messages = {
     officialBadgeTitle:
       "SHA-256 is an exact match in the official TLS.zip list of Bugzilla #2096366",
     cdnEdge: "CDN edge",
+    ctUnverifiedBadge: "CT unverified",
     kindSha256: "SHA-256 fingerprint lookup",
     kindPem: "PEM (parsed in your browser)",
     details: (target) => `Details for ${target}`,
@@ -648,8 +656,8 @@ const en: Messages = {
       `Issued after the fix (${c.tls}), but the JPRS notice covers certificates issued until ${c.jprs}. Confirm with the JPRS notice whether this one is in scope.`,
     ct_affected_behind_proxy: (c) =>
       `The certificate served right now is not affected. CT logs, however, contain unexpired certificates for this hostname issued by an affected CA before ${c.tls}. Check whether an origin server behind your CDN or proxy still uses one.`,
-    reissued_after_remediation: (c) =>
-      `Issued by an affected CA, but after the fix was deployed (${c.tls}), so it is outside the forced revocation.`,
+    reissued_after_remediation: (c, certType) =>
+      `Issued by an affected CA, but after the fix was deployed (${certType === "S/MIME" ? c.smime : c.tls}), so it is outside the forced revocation.`,
     unaffected_ca: () =>
       "The issuing CA is not one of the 15 affected CAs, so this certificate is outside the forced revocation.",
     sha256_not_in_official_list: () =>
@@ -672,6 +680,8 @@ const en: Messages = {
     ctHits: "Affected certificates found in CT logs",
     ctIssuer: "Issuing CA",
     ctSerial: "Serial number",
+    ctUnverified: (error) =>
+      `Could not query CT logs (crt.sh), so origin certificates behind a CDN or proxy remain unverified (${error}).`,
     remediation: "Reissue instructions",
     remediationFor: (brand) => `${brand} notice`,
     opensslTitle: "Verify it yourself",
@@ -793,7 +803,7 @@ const en: Messages = {
       unaffected: "Initially unaffected CA",
     },
     warningNote: (count) =>
-      `${count} warning host (issued near the cutoff) is left out of the chart.`,
+      `${count} warning ${count === "1" ? "host" : "hosts"} (issued near the cutoff) ${count === "1" ? "is" : "are"} left out of the chart.`,
     brandCaption: "Reissuance by brand",
     brandSummary: (brand, reissued, total, pct) =>
       `${brand}: ${reissued} of ${total} hosts reissued (${pct})`,
@@ -849,8 +859,9 @@ const en: Messages = {
       activetk_gov: (pt) => `1 domain = ${pt} pt`,
     },
     whereHeading: "Where affected hosts are",
-    whereLead: (hosts, orgs, perOrg) =>
-      `Universities and research hold the largest concentration: ${hosts} hosts across ${orgs} organizations (about ${perOrg} per organization).`,
+    whereLead: (category, hosts, orgs, perOrg) =>
+      `${category} hold the largest concentration: ${hosts} hosts across ${orgs} organizations (about ${perOrg} per organization).`,
+    whereLeadEmpty: "No affected hosts are currently observed in any category.",
     colCategory: "Category",
     colOrgs: "Affected organizations",
     colHosts: "Affected hosts",

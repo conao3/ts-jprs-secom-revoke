@@ -65,18 +65,36 @@ function readChildren(buf: Uint8Array, node: Asn1Node): Asn1Node[] {
   return out
 }
 
-function decodeOid(buf: Uint8Array, start: number, end: number): string {
-  if (start >= end) return ""
-  const first = buf[start]!
-  const parts: number[] = [Math.floor(first / 40), first % 40]
-  let value = 0
-  for (let i = start + 1; i < end; i++) {
+export function decodeOid(buf: Uint8Array, start: number, end: number): string {
+  if (start >= end) throw new Error("Empty ASN.1 OBJECT IDENTIFIER")
+  if ((buf[end - 1]! & 0x80) !== 0) {
+    throw new Error("Unterminated ASN.1 OBJECT IDENTIFIER subidentifier")
+  }
+  const subs: bigint[] = []
+  let value = 0n
+  let subStart = true
+  for (let i = start; i < end; i++) {
     const b = buf[i]!
-    value = value * 128 + (b & 0x7f)
-    if ((b & 0x80) === 0) {
-      parts.push(value)
-      value = 0
+    if (subStart && b === 0x80) {
+      throw new Error("Non-minimal ASN.1 OBJECT IDENTIFIER subidentifier")
     }
+    subStart = false
+    value = (value << 7n) | BigInt(b & 0x7f)
+    if ((b & 0x80) === 0) {
+      subs.push(value)
+      value = 0n
+      subStart = true
+    }
+  }
+  const first = subs[0]!
+  const parts: string[] =
+    first < 40n
+      ? ["0", first.toString()]
+      : first < 80n
+        ? ["1", (first - 40n).toString()]
+        : ["2", (first - 80n).toString()]
+  for (let i = 1; i < subs.length; i++) {
+    parts.push(subs[i]!.toString())
   }
   return parts.join(".")
 }
@@ -84,9 +102,27 @@ function decodeOid(buf: Uint8Array, start: number, end: number): string {
 function decodeString(buf: Uint8Array, node: Asn1Node): string {
   const slice = buf.subarray(node.valueStart, node.valueEnd)
   if (node.tag === 0x1e) {
+    if (slice.length % 2 !== 0) {
+      throw new Error("Invalid ASN.1 BMPString with odd byte length")
+    }
     let out = ""
-    for (let i = 0; i + 1 < slice.length; i += 2) {
+    for (let i = 0; i < slice.length; i += 2) {
       out += String.fromCharCode((slice[i]! << 8) | slice[i + 1]!)
+    }
+    return out
+  }
+  if (node.tag === 0x1c) {
+    if (slice.length % 4 !== 0) {
+      throw new Error("Invalid ASN.1 UniversalString byte length")
+    }
+    let out = ""
+    for (let i = 0; i < slice.length; i += 4) {
+      const cp =
+        ((slice[i]! << 24) >>> 0) + (slice[i + 1]! << 16) + (slice[i + 2]! << 8) + slice[i + 3]!
+      if (cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) {
+        throw new Error("Invalid code point in ASN.1 UniversalString")
+      }
+      out += String.fromCodePoint(cp)
     }
     return out
   }
@@ -199,18 +235,22 @@ function parseExtensions(
       } else if (oid === "2.5.29.31") {
         const inner = readNode(buf, octetsNode.valueStart, octetsNode.valueEnd)
         if (inner.tag === 0x30) {
-          const scanForUri = (node: Asn1Node) => {
+          const maxDepth = 16
+          const scanForUri = (node: Asn1Node, depth: number) => {
+            if (depth > maxDepth) {
+              throw new Error("ASN.1 extension nesting depth exceeded")
+            }
             if (node.tag === 0x86) {
               crlUrls.push(decodeString(buf, node))
               return
             }
             if ((node.tag & 0x20) !== 0) {
               for (const c of readChildren(buf, node)) {
-                scanForUri(c)
+                scanForUri(c, depth + 1)
               }
             }
           }
-          scanForUri(inner)
+          scanForUri(inner, 0)
         }
       }
     } catch {

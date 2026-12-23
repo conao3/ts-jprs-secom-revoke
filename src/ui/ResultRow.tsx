@@ -50,6 +50,7 @@ export function ResultRow({
   let secondary = item.errorMessage ?? ""
   if (cert) secondary = cert.issuerCn || cert.issuerO || cert.issuerFull
   else if (!secondary && isHash) secondary = t.check.kindSha256
+  else if (!secondary && item.kind === "pem") secondary = t.check.kindPem
   return (
     <Disclosure
       className="result"
@@ -93,7 +94,16 @@ export function ResultRow({
             {item.matchedBrand && <span className="chip">{item.matchedBrand}</span>}
             {item.matchedCertType === "S/MIME" && <span className="chip">S/MIME</span>}
             {item.isCdnEdgeIssuer && <span className="chip chip-muted">{t.check.cdnEdge}</span>}
-            {item.kind === "pem" && <span className="chip chip-muted">PEM</span>}
+            {item.ctError && (
+              <span className="chip chip-muted" title={item.ctError}>
+                {t.check.ctUnverifiedBadge}
+              </span>
+            )}
+            {item.kind === "pem" && (
+              <span className="chip chip-muted" title={t.check.kindPem}>
+                PEM
+              </span>
+            )}
           </span>
         </span>
         <span className="result-date">
@@ -110,11 +120,16 @@ export function ResultRow({
       </div>
       <DisclosurePanel className="result-panel">
         <div className="verdict" data-status={item.status}>
-          <p>{t.reason[item.reason](CUTOFF_LABELS)}</p>
+          <p>{t.reason[item.reason](CUTOFF_LABELS, item.matchedCertType)}</p>
           {item.errorMessage && (
             <p className="verdict-error">
               <span>{t.detail.error}</span>
               <code className="mono">{item.errorMessage}</code>
+            </p>
+          )}
+          {item.ctError && (
+            <p className="verdict-error">
+              <span>{t.detail.ctUnverified(item.ctError)}</span>
             </p>
           )}
           {item.isCdnEdgeIssuer && item.status === "safe" && <p>{t.cdnEdgeNote}</p>}

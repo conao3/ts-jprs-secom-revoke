@@ -3,7 +3,7 @@ import { ShieldCheck } from "lucide-react"
 import { Link } from "react-aria-components"
 import { INCIDENT_REFERENCES } from "./core/revocation-rules.ts"
 import { MESSAGES } from "./i18n.ts"
-import { pageMeta, parseRoute, routePath, TAB_IDS, type Route } from "./seo.ts"
+import { pageMeta, parseRoute, routePath, structuredData, TAB_IDS, type Route } from "./seo.ts"
 import { Checker, useCheckerState } from "./ui/Checker.tsx"
 import { Footer } from "./ui/Footer.tsx"
 import { Incident } from "./ui/Incident.tsx"
@@ -16,6 +16,28 @@ function syncDocument(route: Route) {
   document.documentElement.lang = meta.lang
   document.title = meta.title
   document.querySelector('meta[name="description"]')?.setAttribute("content", meta.description)
+  document.querySelector('link[rel="canonical"]')?.setAttribute("href", meta.url)
+  for (const { hreflang, href } of meta.alternates) {
+    document
+      .querySelector(`link[rel="alternate"][hreflang="${hreflang}"]`)
+      ?.setAttribute("href", href)
+  }
+  const ogProps: readonly [string, string][] = [
+    ["og:title", meta.title],
+    ["og:description", meta.description],
+    ["og:url", meta.url],
+    ["og:image", meta.ogImage],
+    ["og:image:alt", meta.ogImageAlt],
+    ["og:locale", meta.ogLocale],
+    ["og:locale:alternate", meta.ogLocaleAlternate],
+  ]
+  for (const [prop, content] of ogProps) {
+    document.querySelector(`meta[property="${prop}"]`)?.setAttribute("content", content)
+  }
+  const ld = document.querySelector('script[type="application/ld+json"]')
+  if (ld) {
+    ld.textContent = JSON.stringify(structuredData(route)).replaceAll("<", "\\u003c")
+  }
 }
 
 type NavLinkProps = {

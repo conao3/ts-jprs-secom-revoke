@@ -1,4 +1,5 @@
 import * as z from "zod"
+import { isIpLiteral, parseIpv6Bytes } from "./ip.ts"
 
 export const AFFECTED_ISSUING_CAS = [
   { cn: "JPRS Organization Validation Authority - G4", brand: "JPRS", certType: "TLS" },
@@ -58,6 +59,10 @@ export const VerdictReasonSchema = z.enum([
 ])
 export type VerdictReason = z.infer<typeof VerdictReasonSchema>
 
+const IsoTimestampSchema = z.iso
+  .datetime({ offset: true })
+  .refine((value) => !Number.isNaN(Date.parse(value)), "Invalid ISO-8601 timestamp")
+
 export const CertificateSummarySchema = z.object({
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
   serialNumberHex: z.string(),
@@ -66,8 +71,8 @@ export const CertificateSummarySchema = z.object({
   issuerFull: z.string(),
   subjectCn: z.string(),
   sanDnsNames: z.array(z.string()),
-  notBefore: z.string(),
-  notAfter: z.string(),
+  notBefore: IsoTimestampSchema,
+  notAfter: IsoTimestampSchema,
   signatureAlgorithm: z.string(),
   ocspUrls: z.array(z.string()),
   crlUrls: z.array(z.string()),
@@ -128,12 +133,16 @@ export function evaluateCertificate(input: EvaluationInput): EvaluationResult {
   }
 
   if (matchedCa) {
+    if (Number.isNaN(notBeforeMs)) {
+      throw new Error(`Invalid certificate notBefore timestamp: ${cert.notBefore}`)
+    }
+
     const cutoffMs =
       matchedCa.certType === "S/MIME"
         ? Date.parse(SMIME_REMEDIATION_UTC)
         : Date.parse(TLS_REMEDIATION_UTC)
 
-    if (!Number.isNaN(notBeforeMs) && notBeforeMs < cutoffMs) {
+    if (notBeforeMs < cutoffMs) {
       return {
         status: "affected",
         reason:
@@ -147,11 +156,7 @@ export function evaluateCertificate(input: EvaluationInput): EvaluationResult {
       }
     }
 
-    if (
-      matchedCa.brand === "JPRS" &&
-      !Number.isNaN(notBeforeMs) &&
-      notBeforeMs < Date.parse(JPRS_NOTICE_CUTOFF_UTC)
-    ) {
+    if (matchedCa.brand === "JPRS" && notBeforeMs < Date.parse(JPRS_NOTICE_CUTOFF_UTC)) {
       return {
         status: "warning",
         reason: "jprs_margin_window",
@@ -183,6 +188,11 @@ export function evaluateCertificate(input: EvaluationInput): EvaluationResult {
 }
 
 export function buildOpensslCheckCommand(hostname: string, port = 443): string {
+  if (parseIpv6Bytes(hostname) !== null) {
+    const bare = hostname.replace(/^\[|\]$/g, "").replace(/[^a-fA-F0-9:.]/g, "")
+    return `openssl s_client -connect [${bare}]:${port} </dev/null 2>/dev/null | openssl x509 -noout -issuer -dates -serial -fingerprint -sha256`
+  }
   const safeHost = hostname.replace(/[^a-zA-Z0-9.-]/g, "")
-  return `openssl s_client -connect ${safeHost}:${port} -servername ${safeHost} </dev/null 2>/dev/null | openssl x509 -noout -issuer -dates -serial -fingerprint -sha256`
+  const sniArg = isIpLiteral(safeHost) ? "" : ` -servername ${safeHost}`
+  return `openssl s_client -connect ${safeHost}:${port}${sniArg} </dev/null 2>/dev/null | openssl x509 -noout -issuer -dates -serial -fingerprint -sha256`
 }

@@ -21,6 +21,9 @@
             pkgs.unzip
             pkgs.jdk21_headless
           ];
+          shellHook = pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
+            export TSRS_BINARY="$(git rev-parse --show-toplevel)/node_modules/.pnpm/node_modules/@tsrs/linux-x64-musl/tsrs"
+          '';
         };
       };
     };

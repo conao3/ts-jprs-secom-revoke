@@ -239,3 +239,35 @@ export function renderHead(route: Route): string {
     `<script type="application/ld+json">${jsonLd}</script>`,
   ].join("\n    ")
 }
+
+export const STATIC_PAGES_LASTMOD = "2026-12-23"
+
+export function renderSitemapXml(
+  statsLastMod: string,
+  staticLastMod = STATIC_PAGES_LASTMOD,
+): string {
+  const entries = ROUTES.map((route) => {
+    const meta = pageMeta(route)
+    const lastmod = route.tab === "stats" ? statsLastMod : staticLastMod
+    const links = meta.alternates
+      .map(
+        ({ hreflang, href }) =>
+          `    <xhtml:link rel="alternate" hreflang="${escapeAttr(hreflang)}" href="${escapeAttr(href)}" />`,
+      )
+      .join("\n")
+    return [
+      "  <url>",
+      `    <loc>${escapeAttr(meta.url)}</loc>`,
+      `    <lastmod>${escapeAttr(lastmod)}</lastmod>`,
+      links,
+      "  </url>",
+    ].join("\n")
+  }).join("\n")
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
+    entries,
+    "</urlset>",
+    "",
+  ].join("\n")
+}

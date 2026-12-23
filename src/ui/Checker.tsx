@@ -169,6 +169,8 @@ export function Checker({ t, state }: { t: Messages; state: CheckerState }) {
                 <Button
                   className="btn btn-small btn-ghost"
                   onPress={() => {
+                    runId.current += 1
+                    setRunning(false)
                     setText("")
                     setEmptyNotice(false)
                     inputRef.current?.focus()

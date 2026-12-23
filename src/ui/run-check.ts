@@ -250,7 +250,7 @@ export function buildCsv(results: readonly CheckResultItem[]): string {
       item.certificate?.notBefore ?? "",
       item.certificate?.notAfter ?? "",
       item.ctAffectedHits.map((hit) => `https://crt.sh/?id=${hit.crtShId}`).join(" "),
-      item.errorMessage ?? "",
+      item.errorMessage ?? (item.ctError ? `CT unverified: ${item.ctError}` : ""),
       item.checkedAt,
     ]
       .map(csvCell)

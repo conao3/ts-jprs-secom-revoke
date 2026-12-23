@@ -1,3 +1,5 @@
+import { isIpLiteral } from "./ip.ts"
+
 export type TcpConnection = {
   write: (data: Uint8Array) => Promise<void>
   read: () => Promise<Uint8Array | null>
@@ -43,9 +45,13 @@ export function buildTls12ClientHello(hostname: string): Uint8Array {
   const random = new Uint8Array(32)
   crypto.getRandomValues(random)
 
-  const sniEntry = [0x00, ...u16(hostBytes.length), ...hostBytes]
-  const sniList = [...u16(sniEntry.length), ...sniEntry]
-  const extSni = [0x00, 0x00, ...u16(sniList.length), ...sniList]
+  const extSni = isIpLiteral(hostname)
+    ? []
+    : (() => {
+        const sniEntry = [0x00, ...u16(hostBytes.length), ...hostBytes]
+        const sniList = [...u16(sniEntry.length), ...sniEntry]
+        return [0x00, 0x00, ...u16(sniList.length), ...sniList]
+      })()
 
   const groups = [0x00, 0x1d, 0x00, 0x17, 0x00, 0x18] // x25519, secp256r1, secp384r1
   const extGroups = [0x00, 0x0a, ...u16(groups.length + 2), ...u16(groups.length), ...groups]
@@ -120,6 +126,39 @@ function parseCertificateHandshake(payload: Uint8Array): Uint8Array[] {
   return certs
 }
 
+const TLS_ALERT_NAMES: Record<number, string> = {
+  0: "close_notify",
+  10: "unexpected_message",
+  20: "bad_record_mac",
+  40: "handshake_failure",
+  42: "bad_certificate",
+  47: "illegal_parameter",
+  48: "unknown_ca",
+  49: "access_denied",
+  50: "decode_error",
+  51: "decrypt_error",
+  70: "protocol_version",
+  71: "insufficient_security",
+  80: "internal_error",
+  86: "inappropriate_fallback",
+  90: "user_canceled",
+  109: "missing_extension",
+  110: "unsupported_extension",
+  112: "unrecognized_name",
+  116: "certificate_required",
+  120: "no_application_protocol",
+}
+
+function formatTlsAlertError(desc: number): string {
+  const name = TLS_ALERT_NAMES[desc]
+  if (desc === 70) {
+    return "TLS alert received from server (code 70 protocol_version): server does not support TLS 1.2; run the openssl command below to inspect TLS 1.3"
+  }
+  return name
+    ? `TLS alert received from server (code ${desc} ${name})`
+    : `TLS alert received from server (code ${desc})`
+}
+
 async function readTlsCertificates(
   conn: TcpConnection,
   hostname: string,
@@ -129,6 +168,7 @@ async function readTlsCertificates(
 
   let recordBuf: Uint8Array = new Uint8Array(0)
   let handshakeBuf: Uint8Array = new Uint8Array(0)
+  let alertBuf: Uint8Array = new Uint8Array(0)
 
   let bytesReceived = 0
   while (Date.now() < deadline) {
@@ -152,9 +192,20 @@ async function readTlsCertificates(
       const recPayload = recordBuf.subarray(5, 5 + recLen)
       recordBuf = recordBuf.subarray(5 + recLen)
 
+      if (contentType === 0x14) {
+        throw new Error("Server entered encrypted handshake before sending a cleartext Certificate")
+      }
       if (contentType === 0x15) {
-        const alertDesc = recPayload[1] ?? 0
-        throw new Error(`TLS alert received from server (code ${alertDesc})`)
+        alertBuf = concatBytes(alertBuf, recPayload)
+        while (alertBuf.length >= 2) {
+          const level = alertBuf[0]!
+          const alertDesc = alertBuf[1]!
+          alertBuf = alertBuf.subarray(2)
+          if (level === 1 && alertDesc !== 0) {
+            continue
+          }
+          throw new Error(formatTlsAlertError(alertDesc))
+        }
       }
       if (contentType === 0x16) {
         handshakeBuf = concatBytes(handshakeBuf, recPayload)
@@ -191,14 +242,19 @@ export async function probeTlsCertificates(
   connector: TcpConnector,
   timeoutMs = 8000,
 ): Promise<Uint8Array[]> {
-  const conn = await connector(hostname, port, timeoutMs)
-  let timer: ReturnType<typeof setTimeout> | undefined
   const deadline = Date.now() + timeoutMs
+  const conn = await connector(hostname, port, Math.max(1, deadline - Date.now()))
+  const remainingMs = deadline - Date.now()
+  if (remainingMs <= 0) {
+    await conn.close().catch(() => {})
+    throw new Error("TLS handshake timed out")
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined
   try {
     return await Promise.race([
       readTlsCertificates(conn, hostname, deadline),
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error("TLS handshake timed out")), timeoutMs)
+        timer = setTimeout(() => reject(new Error("TLS handshake timed out")), remainingMs)
       }),
     ])
   } finally {

@@ -1,10 +1,21 @@
-import { readFileSync } from "node:fs"
-import { join } from "node:path"
+import { readdirSync, readFileSync, statSync } from "node:fs"
+import { extname, join, relative } from "node:path"
 import { describe, expect, it } from "vite-plus/test"
 import { AFFECTED_ISSUING_CAS, INCIDENT_REFERENCES } from "./core/revocation-rules.ts"
+import type { CombinedCategoryKey } from "./core/survey.ts"
 import surveyDataset from "./data/survey-snapshots.json"
-import { prerenderRoutes, renderRouteHtml } from "./prerender.ts"
-import { parseRoute, renderHead, ROUTES, routePath, SITE_ORIGIN, type Route } from "./seo.ts"
+import { MESSAGES } from "./i18n.ts"
+import { prerenderRoutes, prerenderSitemap, renderRouteHtml } from "./prerender.ts"
+import {
+  parseRoute,
+  renderHead,
+  renderSitemapXml,
+  ROUTES,
+  routePath,
+  SITE_ORIGIN,
+  STATIC_PAGES_LASTMOD,
+  type Route,
+} from "./seo.ts"
 
 const TEMPLATE = readFileSync(join(process.cwd(), "index.html"), "utf8")
 
@@ -203,6 +214,28 @@ describe("prerendered pages", () => {
       expect(html, label).toContain(
         "https://github.com/conao3/ts-jprs-secom-revoke/blob/master/src/data/survey-snapshots.json",
       )
+      const combinedKeys: readonly CombinedCategoryKey[] = [
+        "public_univ",
+        "ov_other",
+        "public_local",
+        "public_gov",
+        "listed",
+        "group",
+      ]
+      const topCategory = combinedKeys
+        .map((key) => ({ key, ...latest.combined[key] }))
+        .toSorted((a, b) => b.affectedHosts - a.affectedHosts)[0]
+      if (topCategory && topCategory.affectedHosts > 0) {
+        const expectedLead = MESSAGES[route.lang].stats.whereLead(
+          MESSAGES[route.lang].stats.categories[topCategory.key],
+          topCategory.affectedHosts.toLocaleString("en-US"),
+          topCategory.affectedOrgs.toLocaleString("en-US"),
+          topCategory.affectedOrgs > 0
+            ? (topCategory.affectedHosts / topCategory.affectedOrgs).toFixed(1)
+            : "0",
+        )
+        expect(html, label).toContain(expectedLead)
+      }
       expect(html.match(/<figure[\s>]/g)?.length ?? 0, label).toBeGreaterThanOrEqual(5)
       const text = html.replace(/href="[^"]*"/g, "")
       expect(text, label).not.toMatch(/[a-z0-9-]+\.(?:ac|go|lg|co|or|ed)\.jp\b/)
@@ -242,28 +275,86 @@ describe("prerendered pages", () => {
       ]) {
         expect(footer, `${label} footer ${href}`).toContain(href)
       }
-      expect(footer, label).toContain('src="/icon.jpg"')
+      expect(footer, label).toMatch(/src="\/(?:src\/assets\/icon\.jpg|assets\/icon-[^"]+\.jpg)"/)
+      expect(footer, label).not.toContain('src="/icon.jpg"')
       expect(html.slice(html.indexOf("<main"), html.indexOf("</main>")), label).not.toContain(
-        "/icon.jpg",
+        "icon.jpg",
       )
       expect(html.match(/<h1[\s>]/g), label).toHaveLength(1)
     }
   })
 
-  it("forbids middle dots (U+00B7, U+30FB) and em dashes (U+2014) in public copy", () => {
+  it("keeps public/_headers, public/sitemap.xml, and CSS minimum font size aligned with SEO rules", () => {
+    const headers = readFileSync(join(process.cwd(), "public", "_headers"), "utf8")
+    for (const expected of [
+      "/llms.txt\n  Content-Type: text/plain; charset=utf-8",
+      "/robots.txt\n  Content-Type: text/plain; charset=utf-8",
+      "/sitemap.xml\n  Content-Type: application/xml; charset=utf-8",
+      "/favicon.ico\n  Cache-Control: public, max-age=86400, stale-while-revalidate=604800",
+      "/favicon.svg\n  Cache-Control: public, max-age=86400, stale-while-revalidate=604800",
+      "/apple-touch-icon.png\n  Cache-Control: public, max-age=86400, stale-while-revalidate=604800",
+      "/assets/*\n  Cache-Control: public, max-age=31536000, immutable",
+    ]) {
+      expect(headers).toContain(expected)
+    }
+
+    const sitemap = readFileSync(join(process.cwd(), "public", "sitemap.xml"), "utf8")
+    expect(sitemap).toBe(renderSitemapXml(STATIC_PAGES_LASTMOD, STATIC_PAGES_LASTMOD))
+    expect(sitemap).not.toContain("<lastmod>2026-12-14</lastmod>")
+
+    const latestSurveyDate = surveyDataset.snapshots.at(-1)?.dateJst ?? STATIC_PAGES_LASTMOD
+    expect(prerenderSitemap()).toBe(renderSitemapXml(latestSurveyDate, STATIC_PAGES_LASTMOD))
+
+    const futureSitemap = renderSitemapXml("2026-12-24", STATIC_PAGES_LASTMOD)
+    expect(futureSitemap).toContain(
+      `<loc>${SITE_ORIGIN}/stats/</loc>\n    <lastmod>2026-12-24</lastmod>`,
+    )
+    expect(futureSitemap).toContain(
+      `<loc>${SITE_ORIGIN}/en/stats/</loc>\n    <lastmod>2026-12-24</lastmod>`,
+    )
+    expect(futureSitemap).toContain(
+      `<loc>${SITE_ORIGIN}/</loc>\n    <lastmod>${STATIC_PAGES_LASTMOD}</lastmod>`,
+    )
+
+    const css = readFileSync(join(process.cwd(), "src", "style.css"), "utf8")
+    expect(css).not.toContain("11.5px")
+  })
+
+  it("forbids middle dots (U+00B7, U+30FB) and em dashes (U+2014) across src/, public/, README.md, and AGENTS.md", () => {
     const forbidden = /[\u00b7\u30fb\u2014]/
+    const textExts = new Set([
+      ".ts",
+      ".tsx",
+      ".css",
+      ".json",
+      ".html",
+      ".txt",
+      ".xml",
+      ".svg",
+      ".md",
+    ])
+    const collectTextFiles = (dir: string): string[] => {
+      const out: string[] = []
+      for (const entry of readdirSync(dir)) {
+        const full = join(dir, entry)
+        const st = statSync(full)
+        if (st.isDirectory()) {
+          out.push(...collectTextFiles(full))
+        } else if (entry === "_headers" || textExts.has(extname(entry))) {
+          out.push(relative(process.cwd(), full))
+        }
+      }
+      return out
+    }
+
     const files = [
       "index.html",
-      "public/404.html",
-      "public/llms.txt",
-      "src/seo.ts",
-      "src/i18n.ts",
-      "src/ui/Sha1PrngLab.tsx",
-      "src/ui/Stats.tsx",
-      "src/core/survey.ts",
-      "src/ui/Footer.tsx",
-      "src/cli.ts",
+      "README.md",
+      "AGENTS.md",
+      ...collectTextFiles(join(process.cwd(), "src")),
+      ...collectTextFiles(join(process.cwd(), "public")),
     ]
+    expect(files.length).toBeGreaterThan(25)
     for (const rel of files) {
       expect(readFileSync(join(process.cwd(), rel), "utf8"), rel).not.toMatch(forbidden)
     }
