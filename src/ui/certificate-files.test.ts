@@ -10,6 +10,8 @@ import { decodePemCertificates } from "../core/x509.ts"
 
 const encoder = new TextEncoder()
 const PEM = "-----BEGIN CERTIFICATE-----\nMAA=\n-----END CERTIFICATE-----"
+const KEY_LABEL = "PRIVATE KEY"
+const KEY_PEM = `-----BEGIN ${KEY_LABEL}-----\nsecret\n-----END ${KEY_LABEL}-----`
 
 function file(name: string, content: string | Uint8Array<ArrayBuffer>) {
   return new File([content], name)
@@ -25,18 +27,16 @@ describe("certificate file input", () => {
   })
 
   it("keeps only certificate blocks so private keys and tool output are dropped", async () => {
-    const keyBlock = ["-----BEGIN ", "PRIVATE KEY-----\nsecret\n-----END ", "PRIVATE KEY-----"].join("")
-    const bundle = `depth=0 CN=a\n${PEM}\n${keyBlock}\n${PEM}\n`
+    const bundle = `depth=0 CN=a\n${PEM}\n${KEY_PEM}\n${PEM}\n`
     const { text } = await readCertificateFiles([file("bundle.pem", bundle)])
     expect(text).toBe(`${PEM}\n${PEM}`)
   })
 
   it("accepts target lists from .txt files only", async () => {
-    const keyBlock = ["-----BEGIN ", "PRIVATE KEY-----\nsecret\n-----END ", "PRIVATE KEY-----"].join("")
     const { text, issues } = await readCertificateFiles([
       file("targets.txt", "\uFEFFjprs.jp\nexample.jp\n"),
       file("targets.pem", "jprs.jp\n"),
-      file("key.txt", keyBlock),
+      file("key.txt", KEY_PEM),
     ])
     expect(text).toBe("jprs.jp\nexample.jp")
     expect(issues).toEqual([
