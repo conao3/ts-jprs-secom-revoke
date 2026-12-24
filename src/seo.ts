@@ -26,7 +26,7 @@ const PAGE_COPY: Record<Lang, Record<TabId, PageCopy>> = {
     stats: {
       title: "強制失効の影響統計ダッシュボード（JPRS、セコム、NII UPKI） | jprs-secom-revoke",
       description:
-        "上場企業と公的機関と大学の公式サイトおよび CT ログ逆引きホストを毎日スキャンし、JPRS、セコム、NII UPKI 強制失効の対象証明書を配信中のホスト数、再発行率、母集団ごとの影響率を集計統計で公開します。",
+        "上場企業と公的機関と大学の公式サイトおよび CT ログ逆引きホストを毎日スキャンし、JPRS、セコム、NII UPKI 強制失効の対象証明書を配信中のホスト数、対応率、母集団ごとの影響率を集計統計で公開します。",
       ogImageAlt: "強制失効の影響統計ダッシュボード（JPRS、セコム、NII UPKI）",
     },
     lab: {

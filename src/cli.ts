@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url"
 import {
   checkPemCertificatesLocally,
   checkSingleTarget,
+  createCtLookup,
   runWithConcurrency,
   type CheckResultItem,
 } from "./core/checker.ts"
@@ -13,6 +14,11 @@ import { createFsShardLoader, nodeTcpConnector } from "./core/node-transport.ts"
 
 const ROOT_DIR = join(dirname(fileURLToPath(import.meta.url)), "..")
 const SHARD_DIR = join(ROOT_DIR, "public", "data", "tls")
+
+const DEFAULT_TIMEOUT_MS = 8000
+const MAX_TIMEOUT_MS = 600_000
+const DEFAULT_CONCURRENCY = 8
+const MAX_CONCURRENCY = 256
 
 function usage(): void {
   console.log(`jprs-secom-revoke: SECOM / JPRS / NII UPKI Revocation Checker
@@ -26,19 +32,40 @@ Options:
   --targets-file <path|->  Read one host or SHA-256 fingerprint per line; ignore # comments.
   --pem-file <path|->      Check all certificates in a local PEM bundle without a TLS or CT request.
   --include-ct             Also check Certificate Transparency for host targets.
-  --output json|text|table
-  --ci                     Exit 1 for affected results or 2 if any check fails.
+  --output json|text|table Output format (default: json).
+  --timeout <ms>           TLS probe timeout per host (default: ${DEFAULT_TIMEOUT_MS}).
+  --concurrency <n>        Number of inputs checked at once (default: ${DEFAULT_CONCURRENCY}).
+  --fail-on affected|warning
+                           Exit 1 if any result is at least this severe, or 2 if any check fails.
+  --ci                     Same as --fail-on affected.
   -h, --help               Show this help.
 
 File options can be combined and repeated. Use - (or file:///dev/stdin) once to read stdin.
-Without --ci, a completed batch exits 0. Invalid arguments or unreadable input files exit 252.`)
+Without --ci or --fail-on, a completed batch exits 0. Invalid arguments or unreadable input files exit 252.`)
 }
 
 type BatchInput = { kind: "target"; text: string } | { kind: "pem"; text: string }
 type OutputFormat = "json" | "text" | "table"
+type FailOn = "affected" | "warning"
 export type ParsedCliArgs =
   | { kind: "help" }
-  | { kind: "run"; output: OutputFormat; includeCt: boolean; ci: boolean; inputs: BatchInput[] }
+  | {
+      kind: "run"
+      output: OutputFormat
+      includeCt: boolean
+      failOn: FailOn | null
+      timeoutMs: number
+      concurrency: number
+      inputs: BatchInput[]
+    }
+
+function parseIntegerOption(flag: string, raw: string | undefined, max: number): number {
+  const value = raw !== undefined && /^\d+$/.test(raw) ? Number(raw) : Number.NaN
+  if (!(value >= 1 && value <= max)) {
+    throw new Error(`${flag} must be an integer between 1 and ${max}`)
+  }
+  return value
+}
 
 async function readStdinStream(): Promise<string> {
   const chunks: Buffer[] = []
@@ -65,6 +92,9 @@ export async function parseArgs(
   let output: OutputFormat = "json"
   let includeCt = false
   let ci = false
+  let failOn: FailOn | null = null
+  let timeoutMs = DEFAULT_TIMEOUT_MS
+  let concurrency = DEFAULT_CONCURRENCY
   let usedStdin = false
   const inputs: BatchInput[] = []
   const pushTarget = (text: string) => inputs.push({ kind: "target", text })
@@ -86,6 +116,18 @@ export async function parseArgs(
       includeCt = true
     } else if (arg === "--ci") {
       ci = true
+    } else if (arg === "--fail-on" || arg.startsWith("--fail-on=")) {
+      const next = arg.startsWith("--fail-on=") ? arg.slice("--fail-on=".length) : args[++i]
+      if (next !== "affected" && next !== "warning") {
+        throw new Error("Invalid --fail-on value. Use affected or warning.")
+      }
+      failOn = next
+    } else if (arg === "--timeout" || arg.startsWith("--timeout=")) {
+      const next = arg.startsWith("--timeout=") ? arg.slice("--timeout=".length) : args[++i]
+      timeoutMs = parseIntegerOption("--timeout", next, MAX_TIMEOUT_MS)
+    } else if (arg === "--concurrency" || arg.startsWith("--concurrency=")) {
+      const next = arg.startsWith("--concurrency=") ? arg.slice("--concurrency=".length) : args[++i]
+      concurrency = parseIntegerOption("--concurrency", next, MAX_CONCURRENCY)
     } else if (arg === "--output" || arg.startsWith("--output=")) {
       const next = arg.startsWith("--output=") ? arg.slice("--output=".length) : args[++i]
       if (next !== "json" && next !== "text" && next !== "table") {
@@ -132,7 +174,27 @@ export async function parseArgs(
   }
 
   if (inputs.length === 0) throw new Error("No targets or PEM files provided.")
-  return { kind: "run", output, includeCt, ci, inputs }
+  return {
+    kind: "run",
+    output,
+    includeCt,
+    failOn: failOn ?? (ci ? "affected" : null),
+    timeoutMs,
+    concurrency,
+    inputs,
+  }
+}
+
+export function exitCodeFor(
+  results: readonly Pick<CheckResultItem, "status">[],
+  failOn: FailOn | null,
+): number {
+  if (failOn === null) return 0
+  if (results.some((r) => r.status === "error")) return 2
+  const failing = results.some(
+    (r) => r.status === "affected" || (failOn === "warning" && r.status === "warning"),
+  )
+  return failing ? 1 : 0
 }
 
 function formatDetail(item: CheckResultItem): string {
@@ -195,22 +257,28 @@ async function main(): Promise<number> {
 
   const options = parsed
   const loadShard = createFsShardLoader(SHARD_DIR)
-  const groups = await runWithConcurrency(options.inputs, 8, async ({ kind, text }) => {
-    if (kind === "pem") return checkPemCertificatesLocally(text, loadShard)
-    return [
-      await checkSingleTarget(text, {
-        connector: nodeTcpConnector,
-        loadShard,
-        includeCt: options.includeCt,
-        allowPrivateHosts: true,
-        timeoutMs: 8000,
-      }),
-    ]
-  })
+  const ctLookup = createCtLookup()
+  const groups = await runWithConcurrency(
+    options.inputs,
+    options.concurrency,
+    async ({ kind, text }) => {
+      if (kind === "pem") return checkPemCertificatesLocally(text, loadShard)
+      return [
+        await checkSingleTarget(text, {
+          connector: nodeTcpConnector,
+          loadShard,
+          includeCt: options.includeCt,
+          ctLookup,
+          allowPrivateHosts: true,
+          timeoutMs: options.timeoutMs,
+        }),
+      ]
+    },
+  )
   const results = groups.flat()
 
   if (options.output === "json") {
-    console.log(JSON.stringify({ Results: results }, null, 2))
+    console.log(JSON.stringify({ results, checkedAt: new Date().toISOString() }, null, 2))
   } else if (options.output === "table") {
     console.log(formatTableOutput(results))
   } else {
@@ -224,9 +292,7 @@ async function main(): Promise<number> {
     }
   }
 
-  if (!options.ci) return 0
-  if (results.some((r) => r.status === "error")) return 2
-  return results.some((r) => r.status === "affected") ? 1 : 0
+  return exitCodeFor(results, options.failOn)
 }
 
 function isExecutedDirectly(): boolean {

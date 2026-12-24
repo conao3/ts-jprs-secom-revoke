@@ -7,9 +7,11 @@ import { describe, expect, it, vi } from "vite-plus/test"
 import { handleCheckRequest } from "./check-api.ts"
 import {
   CheckResponseSchema,
+  createCtLookup,
   checkPemCertificatesLocally,
   checkSingleTarget,
   extractIssuerCnFromDn,
+  parentWildcardName,
   parseSingleTarget,
   queryCtAffectedCerts,
 } from "./checker.ts"
@@ -19,6 +21,7 @@ import { probeTlsCertificates, type TcpConnection } from "./tls-probe.ts"
 import { decodeOid, parseX509Der } from "./x509.ts"
 import {
   buildTlsIndexShards,
+  assertTlsZipDigest,
   EXPECTED_TLS_FINGERPRINTS,
   SHARD_HEX_CHARS,
 } from "../../scripts/build-tls-index.ts"
@@ -108,7 +111,7 @@ describe("offline certificate checks", () => {
   })
 
   it("isolates malformed PEM blocks and still reports the valid certificate", async () => {
-    const der = certDer()
+    const der = certDer("261105105659Z", "491105105659Z")
     const bytes = createHash("sha256").update(der).digest()
     const bundle = [
       pem("!"),
@@ -178,6 +181,89 @@ describe("check API boundary", () => {
     expect(results[0]?.errorMessage).toContain("unavailable")
     expect(results[1]?.errorMessage).toContain("truncated")
     expect(connector).not.toHaveBeenCalled()
+  })
+})
+
+describe("check API abuse guards", () => {
+  const url = "https://checker.test/api/check"
+  const post = (body: unknown, headers?: HeadersInit) =>
+    new Request(url, { method: "POST", body: JSON.stringify(body), headers })
+
+  it("rejects cross-site browser requests and accepts same-origin or header-less clients", async () => {
+    const deps = { connector: vi.fn(), loadShard: loadTestShard }
+    const status = async (headers?: HeadersInit) =>
+      (await handleCheckRequest(post({ targets: ["c".repeat(64)] }, headers), deps)).status
+    expect(await status()).toBe(200)
+    expect(await status({ Origin: "https://checker.test", "Sec-Fetch-Site": "same-origin" })).toBe(
+      200,
+    )
+    expect(await status({ Origin: "https://proxy.test", "Sec-Fetch-Site": "same-origin" })).toBe(
+      200,
+    )
+    expect(await status({ Origin: "https://evil.test" })).toBe(403)
+    expect(await status({ Origin: "null" })).toBe(403)
+    expect(await status({ "Sec-Fetch-Site": "cross-site" })).toBe(403)
+    expect(await status({ "Sec-Fetch-Site": "same-site" })).toBe(403)
+  })
+
+  it("stops before reading the body when the caller exceeds its allowance", async () => {
+    const loadShard = vi.fn()
+    const response = await handleCheckRequest(post({ targets: ["c".repeat(64)] }), {
+      connector: vi.fn(),
+      loadShard,
+      allowRequest: () => Promise.resolve(false),
+    })
+    expect(response.status).toBe(429)
+    expect(response.headers.get("Retry-After")).toBe("60")
+    expect(loadShard).not.toHaveBeenCalled()
+  })
+
+  it("probes only allowlisted ports from the web and leaves the CLI unrestricted", async () => {
+    const connector = vi.fn().mockRejectedValue(new Error("refused"))
+    const deps = { connector, loadShard: loadTestShard }
+    const response = await handleCheckRequest(
+      post({ targets: ["jprs.jp:22", "jprs.jp:8443", "jprs.jp"] }),
+      deps,
+    )
+    const { results } = CheckResponseSchema.parse(await response.json())
+    expect(results[0]?.errorMessage).toContain("Port 22 cannot be probed")
+    expect(connector.mock.calls.map((call: unknown[]) => call[1])).toEqual([8443, 443])
+
+    await checkSingleTarget("jprs.jp:22", { ...deps, allowPrivateHosts: true })
+    expect(connector).toHaveBeenLastCalledWith("jprs.jp", 22, expect.any(Number))
+  })
+
+  it("looks up the parent wildcard once per name and caps the number of hosts", async () => {
+    expect(parentWildcardName("www.example.jp")).toBe("*.example.jp")
+    expect(parentWildcardName("example.jp")).toBeNull()
+    expect(parentWildcardName("example.co.jp")).toBeNull()
+    expect(parentWildcardName("192.0.2.1")).toBeNull()
+
+    const hit = {
+      id: 7,
+      issuer_name: "C=JP, CN=JPRS OV RSA CA 2024 G1",
+      not_before: "2026-10-01T00:00:00",
+      not_after: "2049-01-01T00:00:00",
+      serial_number: "aa",
+    }
+    const queried: string[] = []
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const href = input instanceof Request ? input.url : String(input)
+      const name = new URL(href).searchParams.get("q") ?? ""
+      queried.push(name)
+      return Promise.resolve(Response.json(name === "*.example.jp" ? [hit] : []))
+    })
+    try {
+      const lookup = createCtLookup({ maxHosts: 2 })
+      expect((await lookup("a.example.jp")).hits[0]?.crtShId).toBe(7)
+      expect((await lookup("b.example.jp")).hits[0]?.crtShId).toBe(7)
+      expect(queried).toEqual(["a.example.jp", "*.example.jp", "b.example.jp"])
+      expect((await lookup("c.example.jp")).error).toContain("limited to 2 hosts")
+      expect(queried).toHaveLength(3)
+      expect((await lookup("a.example.jp")).error).toBeNull()
+    } finally {
+      fetchSpy.mockRestore()
+    }
   })
 })
 
@@ -289,6 +375,10 @@ describe("TLS certificate probe over a mock transport", () => {
     }
   })
 
+  it("rejects a TLS.zip whose SHA-256 differs from the pinned digest", () => {
+    expect(() => assertTlsZipDigest(new Uint8Array([1]))).toThrow("SHA-256 mismatch")
+  })
+
   it("validates TLS.txt line format, expected count, non-empty shards, and sorted binary output", () => {
     expect(EXPECTED_TLS_FINGERPRINTS).toBe(152_917)
     const lines: string[] = []
@@ -324,7 +414,7 @@ describe("TLS certificate probe over a mock transport", () => {
       subjectCn: "example.jp",
       sanDnsNames: ["example.jp"],
       notBefore: "2026-11-05T10:56:59Z",
-      notAfter: "2027-11-05T10:56:59Z",
+      notAfter: "2049-11-05T10:56:59Z",
       signatureAlgorithm: "SHA256withRSA",
       ocspUrls: [],
       crlUrls: [],

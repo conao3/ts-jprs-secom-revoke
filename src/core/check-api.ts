@@ -1,6 +1,38 @@
-import { CheckRequestSchema, checkSingleTarget, runWithConcurrency } from "./checker.ts"
+import {
+  CheckRequestSchema,
+  checkSingleTarget,
+  createCtLookup,
+  runWithConcurrency,
+} from "./checker.ts"
 
 const MAX_CHECK_BODY_BYTES = 64 * 1024
+
+/** Ports that commonly serve TLS from the first byte: HTTPS variants, SMTPS, LDAPS, DoT, IMAPS, POP3S. */
+export const WEB_ALLOWED_PORTS: readonly number[] = [
+  443, 465, 636, 853, 993, 995, 4443, 8443, 9443, 10443,
+]
+/** Each host costs at most two crt.sh requests: the exact name and its parent wildcard. */
+export const MAX_WEB_CT_HOSTS = 10
+
+export type CheckApiDeps = Pick<
+  Parameters<typeof checkSingleTarget>[1],
+  "connector" | "loadShard"
+> & {
+  /** Resolves to false when the caller has exceeded its request allowance. */
+  allowRequest?: (request: Request) => Promise<boolean>
+}
+
+/**
+ * Browsers set Sec-Fetch-Site themselves, so it wins over Origin, whose host may differ behind a proxy.
+ * Clients that send neither header, such as curl, are accepted.
+ */
+export function isCrossSiteRequest(request: Request): boolean {
+  const fetchSite = request.headers.get("Sec-Fetch-Site")
+  if (fetchSite !== null) return fetchSite !== "same-origin" && fetchSite !== "none"
+  const origin = request.headers.get("Origin")
+  if (origin === null) return false
+  return !URL.canParse(origin) || new URL(origin).host !== new URL(request.url).host
+}
 
 export function jsonResponse(body: unknown, status = 200, headers?: HeadersInit): Response {
   const responseHeaders = new Headers(headers)
@@ -38,12 +70,17 @@ async function readCheckBody(request: Request): Promise<string | null> {
   }
 }
 
-export async function handleCheckRequest(
-  request: Request,
-  transport: Pick<Parameters<typeof checkSingleTarget>[1], "connector" | "loadShard">,
-): Promise<Response> {
+export async function handleCheckRequest(request: Request, deps: CheckApiDeps): Promise<Response> {
   if (request.method !== "POST") {
     return jsonResponse({ error: "Use POST to check targets" }, 405, { Allow: "POST" })
+  }
+  if (isCrossSiteRequest(request)) {
+    return jsonResponse({ error: "Cross-site browser requests are not allowed" }, 403)
+  }
+  if (deps.allowRequest && !(await deps.allowRequest(request))) {
+    return jsonResponse({ error: "Too many requests; try again in a minute" }, 429, {
+      "Retry-After": "60",
+    })
   }
 
   let raw: unknown
@@ -63,11 +100,15 @@ export async function handleCheckRequest(
     return jsonResponse({ error: `Invalid check request (${detail})` }, 400)
   }
 
+  const ctLookup = createCtLookup({ maxHosts: MAX_WEB_CT_HOSTS })
   const results = await runWithConcurrency(parsed.data.targets, 6, (target) =>
     checkSingleTarget(target, {
-      ...transport,
+      connector: deps.connector,
+      loadShard: deps.loadShard,
       includeCt: parsed.data.includeCt ?? false,
+      ctLookup,
       allowPrivateHosts: false,
+      allowedPorts: WEB_ALLOWED_PORTS,
       timeoutMs: 8000,
     }),
   )
@@ -76,7 +117,7 @@ export async function handleCheckRequest(
 
 export async function handleApiRequest(
   request: Request,
-  transport: Pick<Parameters<typeof checkSingleTarget>[1], "connector" | "loadShard">,
+  deps: CheckApiDeps,
 ): Promise<Response | null> {
   const { pathname } = new URL(request.url)
   if (pathname === "/api/health") {
@@ -86,7 +127,7 @@ export async function handleApiRequest(
     return jsonResponse({ ok: true })
   }
   if (pathname === "/api/check") {
-    return handleCheckRequest(request, transport)
+    return handleCheckRequest(request, deps)
   }
   if (pathname === "/api" || pathname.startsWith("/api/")) {
     return jsonResponse({ error: "API endpoint not found" }, 404)

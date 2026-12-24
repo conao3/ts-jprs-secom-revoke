@@ -1,6 +1,7 @@
 import "./zod-init.ts"
 import { connect } from "cloudflare:sockets"
 import { handleApiRequest } from "./core/check-api.ts"
+import { parseIpv6Bytes } from "./core/ip.ts"
 import type { ShardLoader } from "./core/sha256-index.ts"
 import type { TcpConnector } from "./core/tls-probe.ts"
 
@@ -8,8 +9,30 @@ export interface AssetsFetcher {
   fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>
 }
 
+export interface RateLimiter {
+  limit(options: { key: string }): Promise<{ success: boolean }>
+}
+
 export interface Env {
   ASSETS: AssetsFetcher
+  CHECK_RATE_LIMITER?: RateLimiter
+}
+
+/** Groups IPv6 clients by /64, the smallest block normally assigned to one subscriber. */
+export function rateLimitKey(request: Request): string {
+  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown"
+  const bytes = ip.includes(":") ? parseIpv6Bytes(ip) : null
+  if (!bytes) return ip
+  return Array.from(bytes.slice(0, 8), (byte) => byte.toString(16).padStart(2, "0")).join("")
+}
+
+async function allowRequest(limiter: RateLimiter, request: Request): Promise<boolean> {
+  try {
+    return (await limiter.limit({ key: rateLimitKey(request) })).success
+  } catch (err) {
+    console.error("Rate limiter unavailable; allowing the request", err)
+    return true
+  }
 }
 
 const workerTcpConnector: TcpConnector = async (hostname, port, timeoutMs) => {
@@ -100,9 +123,11 @@ export function getAssetsShardLoader(assets: AssetsFetcher): ShardLoader {
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
+    const limiter = env.CHECK_RATE_LIMITER
     const apiResponse = await handleApiRequest(request, {
       connector: workerTcpConnector,
       loadShard: getAssetsShardLoader(env.ASSETS),
+      ...(limiter ? { allowRequest: (req: Request) => allowRequest(limiter, req) } : {}),
     })
     if (apiResponse) return apiResponse
     return env.ASSETS.fetch(request)

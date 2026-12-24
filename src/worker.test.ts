@@ -5,7 +5,7 @@ vi.mock("cloudflare:sockets", () => ({
   connect: vi.fn(),
 }))
 
-import worker, { type AssetsFetcher } from "./worker.ts"
+import worker, { rateLimitKey, type AssetsFetcher } from "./worker.ts"
 
 function createMockAssets() {
   const shard = new Uint8Array(32).fill(0xaa)
@@ -28,6 +28,10 @@ function createMockAssets() {
   })
   const assets: AssetsFetcher = { fetch: fetchFn }
   return { assets, fetchFn }
+}
+
+function keyOf(ip: string): string {
+  return rateLimitKey(new Request("https://checker.test/", { headers: { "CF-Connecting-IP": ip } }))
 }
 
 describe("Cloudflare Worker routing and shard cache", () => {
@@ -108,6 +112,38 @@ describe("Cloudflare Worker routing and shard cache", () => {
     )
     expect(second.status).toBe(200)
     expect(fetchFn).toHaveBeenCalledTimes(1)
+  })
+
+  it("rate limits checks per client, groups IPv6 by /64, and stays available if the limiter fails", async () => {
+    const { assets } = createMockAssets()
+    const limit = vi
+      .fn()
+      .mockResolvedValueOnce({ success: true })
+      .mockResolvedValueOnce({ success: false })
+      .mockRejectedValueOnce(new Error("limiter down"))
+    const env = { ASSETS: assets, CHECK_RATE_LIMITER: { limit } }
+    const check = () =>
+      worker.fetch(
+        new Request("https://checker.test/api/check", {
+          method: "POST",
+          headers: { "CF-Connecting-IP": "192.0.2.7" },
+          body: JSON.stringify({ targets: ["a".repeat(64)] }),
+        }),
+        env,
+      )
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    try {
+      expect((await check()).status).toBe(200)
+      expect((await check()).status).toBe(429)
+      expect((await check()).status).toBe(200)
+      expect(errorSpy).toHaveBeenCalledOnce()
+    } finally {
+      errorSpy.mockRestore()
+    }
+    expect(limit).toHaveBeenCalledWith({ key: "192.0.2.7" })
+
+    expect(keyOf("2001:db8:1:2::1")).toBe(keyOf("2001:db8:1:2:ffff::9"))
+    expect(keyOf("2001:db8:1:2::1")).not.toBe(keyOf("2001:db8:1:3::1"))
   })
 
   it("evicts failed shard fetches so transient asset errors do not poison subsequent checks", async () => {

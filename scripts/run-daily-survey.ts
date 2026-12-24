@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs"
 import { Resolver } from "node:dns/promises"
 import { dirname, join, resolve } from "node:path"
 import tls from "node:tls"
@@ -23,7 +23,9 @@ const ROSTER_PATH = join(ROOT_DIR, "data", "survey-roster.json.gz")
 const SNAPSHOTS_PATH = join(ROOT_DIR, "src", "data", "survey-snapshots.json")
 const SHARD_DIR = join(ROOT_DIR, "public", "data", "tls")
 
-// hostState codes: 0 = active (scan daily), 1 = reissued/resolved (skip), 2 = unaffected CA (skip)
+// hostState codes: 0 = active (scan daily), 1 = resolved (skip), 2 = unaffected CA at baseline (skip),
+// 3 = resolved by migrating to an unaffected CA (skip). Code 1 does not record how the host was
+// resolved, so it may include migrations; only code 3 counts toward totals.migratedToOtherCa.
 // hostBrand codes: 0 = none, 1 = JPRS, 2 = SECOM, 3 = NII UPKI
 const CODE_TO_BRAND: Record<number, BrandKey | null> = {
   0: null,
@@ -37,7 +39,7 @@ const BRAND_TO_CODE: Record<BrandKey, number> = {
   "NII UPKI": 3,
 }
 
-type Roster = {
+export type Roster = {
   version: number
   generatedAt: string
   ctUniqueCerts: number
@@ -52,7 +54,7 @@ type Roster = {
   listedAllEntities: [number[], number[]][]
 }
 
-type ProbeOutcome = {
+export type ProbeOutcome = {
   status: "affected" | "warning" | "safe" | "error"
   reason: string
   matchedBrand: AffectedBrand | null
@@ -135,19 +137,50 @@ function currentDateJst(now: Date): string {
   return jst.toISOString().slice(0, 10)
 }
 
-async function resolveHost(hostname: string, resolver: Resolver): Promise<string> {
-  try {
-    const ips = await resolver.resolve4(hostname)
-    if (ips.length > 0) return ips[0]!
-  } catch (e4) {
+type AddressResolver = {
+  resolve4(hostname: string): Promise<string[]>
+  resolve6(hostname: string): Promise<string[]>
+}
+
+const MAX_IPV4_ATTEMPTS = 2
+const MAX_IPV6_ATTEMPTS = 1
+
+/**
+ * Tries up to two IPv4 addresses, then one IPv6 address, and returns the first success.
+ * Connection attempts share a budget of twice `timeoutMs`; the first failure is reported.
+ */
+export async function connectWithFallback<T>(
+  hostname: string,
+  resolver: AddressResolver,
+  timeoutMs: number,
+  connect: (ip: string, timeoutMs: number) => Promise<T>,
+): Promise<T> {
+  let firstError: unknown = null
+  let remainingMs = timeoutMs * 2
+  const families = [
+    { resolve: () => resolver.resolve4(hostname), limit: MAX_IPV4_ATTEMPTS },
+    { resolve: () => resolver.resolve6(hostname), limit: MAX_IPV6_ATTEMPTS },
+  ]
+  for (const { resolve: resolveIps, limit } of families) {
+    if (remainingMs <= 0) break
+    let ips: string[] = []
     try {
-      const ips6 = await resolver.resolve6(hostname)
-      if (ips6.length > 0) return ips6[0]!
-    } catch {
-      throw e4
+      ips = await resolveIps()
+    } catch (err) {
+      firstError ??= err
+    }
+    for (const ip of ips.slice(0, limit)) {
+      if (remainingMs <= 0) break
+      const startedAt = Date.now()
+      try {
+        return await connect(ip, Math.min(timeoutMs, remainingMs))
+      } catch (err) {
+        firstError ??= err
+        remainingMs -= Date.now() - startedAt
+      }
     }
   }
-  throw new Error(`ENOTFOUND ${hostname}`)
+  throw firstError ?? new Error(`ENOTFOUND ${hostname}`)
 }
 
 function fetchPeerDer(ip: string, hostname: string, timeoutMs: number): Promise<Uint8Array> {
@@ -207,8 +240,9 @@ async function probeHost(
   resolver: Resolver,
 ): Promise<ProbeOutcome> {
   try {
-    const ip = await resolveHost(hostname, resolver)
-    const der = await fetchPeerDer(ip, hostname, timeoutMs)
+    const der = await connectWithFallback(hostname, resolver, timeoutMs, (ip, attemptMs) =>
+      fetchPeerDer(ip, hostname, attemptMs),
+    )
     const cert = await parseX509Der(der)
     const inOfficialList = await lookupSha256InOfficialList(cert.sha256, loadShard)
     const ev = evaluateCertificate({ cert, inOfficialList })
@@ -229,11 +263,11 @@ async function probeHost(
   }
 }
 
-function frozenOutcome(state: number, brandCode: number): ProbeOutcome {
-  if (state === 1) {
+export function frozenOutcome(state: number, brandCode: number): ProbeOutcome {
+  if (state === 1 || state === 3) {
     return {
       status: "safe",
-      reason: "reissued_after_remediation",
+      reason: state === 3 ? "migrated_to_other_ca" : "reissued_after_remediation",
       matchedBrand: CODE_TO_BRAND[brandCode] ?? null,
       issuerCn: null,
     }
@@ -244,6 +278,35 @@ function frozenOutcome(state: number, brandCode: number): ProbeOutcome {
     matchedBrand: null,
     issuerCn: null,
   }
+}
+
+/** The brand totals only add up when every host still being scanned has a known brand. */
+export function assertActiveHostsHaveBrand(roster: Roster): void {
+  const missing = roster.hostState.filter(
+    (state, idx) => state === 0 && !CODE_TO_BRAND[roster.hostBrand[idx]!],
+  ).length
+  if (missing > 0) {
+    throw new Error(`${missing} active hosts in the survey roster have no brand (hostBrand = 0)`)
+  }
+}
+
+/** Attributes a probe result of an active host to the brand it was enrolled with. */
+export function attributeOutcome(roster: Roster, idx: number, out: ProbeOutcome): ProbeOutcome {
+  const enrolledBrand = CODE_TO_BRAND[roster.hostBrand[idx]!] ?? null
+  if (out.status === "safe") {
+    return {
+      ...out,
+      reason: out.reason === "unaffected_ca" ? "migrated_to_other_ca" : out.reason,
+      matchedBrand: enrolledBrand ?? out.matchedBrand,
+    }
+  }
+  return { ...out, matchedBrand: out.matchedBrand ?? enrolledBrand }
+}
+
+/** Excludes a resolved host from later scans. */
+export function freezeHost(roster: Roster, idx: number, out: ProbeOutcome): void {
+  roster.hostState[idx] = out.reason === "migrated_to_other_ca" ? 3 : 1
+  if (out.matchedBrand) roster.hostBrand[idx] = BRAND_TO_CODE[out.matchedBrand]
 }
 
 function loadJsonlMap(dir: string): Map<string, ProbeOutcome> {
@@ -276,7 +339,7 @@ function loadJsonlMap(dir: string): Map<string, ProbeOutcome> {
   return map
 }
 
-function aggregateSnapshot(
+export function aggregateSnapshot(
   roster: Roster,
   outcomes: readonly ProbeOutcome[],
   dateJst: string,
@@ -308,6 +371,7 @@ function aggregateSnapshot(
 
   let activeQueue = 0
   let resolvedSkipped = 0
+  let migratedToOtherCa = 0
 
   for (let i = 0; i < outcomes.length; i++) {
     const out = outcomes[i]!
@@ -326,7 +390,11 @@ function aggregateSnapshot(
       const cat = roster.categories[roster.hostCat[i]!]!
       combinedHosts[cat] += 1
       combinedOrgs[cat].add(roster.hostOrg[i]!)
-    } else if (out.status === "safe" && out.reason === "reissued_after_remediation") {
+    } else if (
+      out.status === "safe" &&
+      (out.reason === "reissued_after_remediation" || out.reason === "migrated_to_other_ca")
+    ) {
+      if (out.reason === "migrated_to_other_ca") migratedToOtherCa += 1
       if (out.matchedBrand && out.matchedBrand in brands) {
         brands[out.matchedBrand].reissued += 1
       }
@@ -427,6 +495,7 @@ function aggregateSnapshot(
       error: statusCounts.error,
       reissuedAfterRemediation:
         brands.JPRS.reissued + brands.SECOM.reissued + brands["NII UPKI"].reissued,
+      migratedToOtherCa,
       activeQueue,
       resolvedSkipped,
     },
@@ -450,6 +519,7 @@ async function main() {
     return
   }
   const roster: Roster = JSON.parse(gunzipSync(readFileSync(ROSTER_PATH)).toString("utf8"))
+  assertActiveHostsHaveBrand(roster)
   const now = new Date()
   const dateJst = opts.dateJstOverride || currentDateJst(now)
   const scannedAt = now.toISOString().replace(/\.\d{3}Z$/, "Z")
@@ -473,31 +543,22 @@ async function main() {
     const map = loadJsonlMap(opts.fromJsonlDir)
     for (const idx of activeIndices) {
       const host = roster.hosts[idx]!
-      const out = map.get(host) ?? {
+      const out: ProbeOutcome = map.get(host) ?? {
         status: "error",
         reason: "probe_error",
         matchedBrand: null,
         issuerCn: null,
       }
-      outcomes[idx] = out
+      outcomes[idx] = attributeOutcome(roster, idx, out)
     }
   } else {
     const loadShard = createFsShardLoader(SHARD_DIR)
-    const recordOutcome = (idx: number, out: ProbeOutcome): void => {
+    const recordOutcome = (idx: number, probed: ProbeOutcome): void => {
+      const out = attributeOutcome(roster, idx, probed)
+      outcomes[idx] = out
       if (out.status === "safe") {
-        // Once green (reissued after remediation or migrated to an unaffected CA), freeze and remove from future scans.
-        const origBrand = CODE_TO_BRAND[roster.hostBrand[idx]!] ?? out.matchedBrand
-        roster.hostState[idx] = 1
-        if (origBrand) roster.hostBrand[idx] = BRAND_TO_CODE[origBrand]
-        outcomes[idx] = {
-          status: "safe",
-          reason: "reissued_after_remediation",
-          matchedBrand: origBrand,
-          issuerCn: out.issuerCn,
-        }
+        freezeHost(roster, idx, out)
         newlyResolved += 1
-      } else {
-        outcomes[idx] = out
       }
     }
     const countStatuses = () => {
@@ -606,4 +667,16 @@ async function main() {
   )
 }
 
-await main()
+function isExecutedDirectly(): boolean {
+  const argv1 = process.argv[1]
+  if (!argv1) return false
+  try {
+    return realpathSync(resolve(argv1)) === realpathSync(fileURLToPath(import.meta.url))
+  } catch {
+    return resolve(argv1) === fileURLToPath(import.meta.url)
+  }
+}
+
+if (isExecutedDirectly()) {
+  await main()
+}

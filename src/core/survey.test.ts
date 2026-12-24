@@ -144,6 +144,7 @@ describe("survey-snapshots.json", () => {
         expect(totals.affected + totals.warning + totals.safe + totals.error).toBe(totals.monitored)
         expect(totals.affected + totals.warning + totals.safe).toBe(totals.reachable)
         expect(totals.reissuedAfterRemediation).toBeLessThanOrEqual(totals.safe)
+        expect(totals.migratedToOtherCa ?? 0).toBeLessThanOrEqual(totals.reissuedAfterRemediation)
         expect(totals.activeQueue + totals.resolvedSkipped).toBe(totals.monitored)
       })
 

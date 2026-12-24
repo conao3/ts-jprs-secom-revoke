@@ -13,7 +13,7 @@ import {
   type VerdictReason,
   type VerdictStatus,
 } from "./revocation-rules.ts"
-import { parseIpv4Bytes, parseIpv6Bytes } from "./ip.ts"
+import { isIpLiteral, parseIpv4Bytes, parseIpv6Bytes } from "./ip.ts"
 import { lookupSha256InOfficialList, type ShardLoader } from "./sha256-index.ts"
 import { probeTlsCertificates, type TcpConnector } from "./tls-probe.ts"
 import { decodePemCertificates, parseX509Der } from "./x509.ts"
@@ -309,6 +309,50 @@ export async function queryCtAffectedCerts(hostname: string): Promise<CtQueryOut
   }
 }
 
+const JP_PUBLIC_SECOND_LEVEL_RE = /^(?:ac|ad|co|ed|go|gr|lg|ne|or)\.jp$/
+
+export function parentWildcardName(hostname: string): string | null {
+  if (isIpLiteral(hostname)) return null
+  const parent = hostname.split(".").slice(1).join(".")
+  if (!parent.includes(".") || JP_PUBLIC_SECOND_LEVEL_RE.test(parent)) return null
+  return `*.${parent}`
+}
+
+export type CtLookup = (hostname: string) => Promise<CtQueryOutcome>
+
+/**
+ * Looks up the exact hostname first, then the wildcard name that would also cover it.
+ * Each distinct name is queried once, and only the first `maxHosts` hostnames are looked up.
+ */
+export function createCtLookup(options?: { maxHosts?: number }): CtLookup {
+  const maxHosts = options?.maxHosts ?? Number.POSITIVE_INFINITY
+  const hostnames = new Set<string>()
+  const pendingByName = new Map<string, Promise<CtQueryOutcome>>()
+  const query: CtLookup = (name) => {
+    let pending = pendingByName.get(name)
+    if (!pending) {
+      pending = queryCtAffectedCerts(name)
+      pendingByName.set(name, pending)
+    }
+    return pending
+  }
+  return async (hostname) => {
+    if (!hostnames.has(hostname)) {
+      if (hostnames.size >= maxHosts) {
+        return {
+          hits: [],
+          error: `CT lookup skipped: limited to ${maxHosts} hosts per request`,
+        }
+      }
+      hostnames.add(hostname)
+    }
+    const exact = await query(hostname)
+    const wildcard = parentWildcardName(hostname)
+    if (exact.error !== null || exact.hits.length > 0 || wildcard === null) return exact
+    return query(wildcard)
+  }
+}
+
 function errorResult(
   input: string,
   kind: CheckResultItem["kind"],
@@ -381,6 +425,8 @@ export async function checkSingleTarget(
     loadShard: ShardLoader
     includeCt?: boolean
     allowPrivateHosts?: boolean
+    allowedPorts?: readonly number[]
+    ctLookup?: CtLookup
     timeoutMs?: number
   },
 ): Promise<CheckResultItem> {
@@ -422,7 +468,13 @@ export async function checkSingleTarget(
   const { hostname, port } = parsed
   const opensslCommand = buildOpensslCheckCommand(hostname, port)
 
-  if (!options.allowPrivateHosts && !isPublicHostnameAllowed(hostname)) {
+  const blockedReason =
+    !options.allowPrivateHosts && !isPublicHostnameAllowed(hostname)
+      ? "Private or local hostnames cannot be probed from the web checker; use the CLI"
+      : options.allowedPorts && !options.allowedPorts.includes(port)
+        ? `Port ${port} cannot be probed from the web checker (allowed: ${options.allowedPorts.join(", ")}); use the CLI`
+        : null
+  if (blockedReason !== null) {
     return {
       input: parsed.raw,
       kind: "host",
@@ -437,7 +489,7 @@ export async function checkSingleTarget(
       certificate: null,
       ctAffectedHits: [],
       opensslCommand,
-      errorMessage: "Private or local hostnames cannot be probed from the web checker; use the CLI",
+      errorMessage: blockedReason,
       checkedAt,
     }
   }
@@ -465,7 +517,7 @@ export async function checkSingleTarget(
     let ctError: string | null = null
 
     if (options.includeCt && status === "safe") {
-      const ct = await queryCtAffectedCerts(hostname)
+      const ct = await (options.ctLookup ?? createCtLookup())(hostname)
       ctAffectedHits = ct.hits
       ctError = ct.error
       if (ctAffectedHits.length > 0) {

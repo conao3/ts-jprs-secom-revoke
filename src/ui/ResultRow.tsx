@@ -49,8 +49,9 @@ export function ResultRow({
     : []
   let secondary = item.errorMessage ?? ""
   if (cert) secondary = cert.issuerCn || cert.issuerO || cert.issuerFull
-  else if (!secondary && isHash) secondary = t.check.kindSha256
-  else if (!secondary && item.kind === "pem") secondary = t.check.kindPem
+  else if (!secondary && isHash) {
+    secondary = item.inOfficialList ? t.check.kindSha256 : t.check.kindSha256NotListed
+  } else if (!secondary && item.kind === "pem") secondary = t.check.kindPem
   return (
     <Disclosure
       className="result"
