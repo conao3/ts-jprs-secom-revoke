@@ -1,6 +1,12 @@
 name: Deploy
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit SHA on master to deploy
+        type: string
+        required: true
 permissions:
   contents: write
 concurrency:
@@ -14,6 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
+          ref: ${{ inputs.ref || github.sha }}
           fetch-depth: 0
       - uses: cachix/install-nix-action@v32.1.1
       - run: nix develop --command pnpm install --frozen-lockfile

@@ -12,5 +12,12 @@ jobs:
       - uses: actions/checkout@v7.0.1
       - uses: cachix/install-nix-action@v32.1.1
       - run: nix develop --command pnpm install --frozen-lockfile
+      - run: nix develop --command pnpm run build:index
       - run: nix develop --command pnpm exec vp run check
       - run: nix develop --command pnpm run build
+  nix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: cachix/install-nix-action@v32.1.1
+      - run: nix flake check --print-build-logs

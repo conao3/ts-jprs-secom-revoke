@@ -398,6 +398,10 @@ main {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
 }
+.composer[data-dropping] {
+  outline: 2px dashed currentColor;
+  outline-offset: 2px;
+}
 .composer-field {
   display: block;
 }
@@ -417,6 +421,7 @@ main {
   font-weight: 500;
 }
 .composer-helpers {
+  flex-wrap: wrap;
   display: flex;
   gap: 6px;
   margin-left: auto;

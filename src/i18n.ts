@@ -1,4 +1,5 @@
 import type { AffectedCertType, VerdictReason, VerdictStatus } from "./core/revocation-rules.ts"
+import type { CertificateFileError } from "./ui/certificate-files.ts"
 import type { CombinedCategoryKey, ForwardGroupKey } from "./core/survey.ts"
 
 export type Lang = "ja" | "en"
@@ -130,6 +131,9 @@ export type Messages = {
     dataNote: { before: string; link: string; after: string }
     includeCt: string
     insertSample: string
+    addFiles: string
+    dropFiles: string
+    fileError: (name: string, error: CertificateFileError) => string
     clear: string
     run: string
     running: string
@@ -150,6 +154,7 @@ export type Messages = {
     cdnEdge: string
     ctUnverifiedBadge: string
     kindSha256: string
+    kindSha256NotListed: string
     kindPem: string
     details: (target: string) => string
   }
@@ -254,7 +259,7 @@ const ja: Messages = {
     inputLabel: "確認する対象",
     placeholder:
       "example.jp\nhttps://www.example.ac.jp:8443/\n9F:86:D0:81:…（SHA-256 フィンガープリント）\n-----BEGIN CERTIFICATE-----",
-    hint: "ホスト名と URL は 1 行に 1 件、最大 30 件。PEM と SHA-256 はブラウザ内で照合し、サーバーへ送信しません。",
+    hint: "ホスト名と URL は 1 行に 1 件、最大 30 件。PEM と SHA-256 はブラウザ内で照合し、サーバーへ送信しません。証明書ファイル（.pem / .crt / .cer / .txt、1 件 1 MiB まで）は選択またはドラッグ＆ドロップで追加できます。",
     dataNote: {
       before: "",
       link: "Bugzilla #2096366",
@@ -262,6 +267,18 @@ const ja: Messages = {
     },
     includeCt: "CT ログ (crt.sh) も確認する（CDN やプロキシの背後にあるオリジン証明書向け）",
     insertSample: "実在ホストの例を入力",
+    addFiles: "ファイルを追加",
+    dropFiles: "ここにドロップして追加",
+    fileError: (name, error) =>
+      `${name}: ${
+        {
+          too_many: "一度に追加できるファイルは 20 件までです。",
+          too_large: "1 MiB を超えるため読み込みませんでした。",
+          unsupported_type: "対応している拡張子は .pem / .crt / .cer / .txt です。",
+          no_certificate: "証明書が見つかりませんでした。",
+          unreadable: "読み込めませんでした。",
+        }[error]
+      }`,
     clear: "クリア",
     run: "チェックする",
     running: "確認中…",
@@ -283,6 +300,7 @@ const ja: Messages = {
     cdnEdge: "CDN エッジ",
     ctUnverifiedBadge: "CT 未確認",
     kindSha256: "SHA-256 フィンガープリント照合",
+    kindSha256NotListed: "TLS.zip に未収録（発行 CA と発行時刻は未確認）",
     kindPem: "PEM（ブラウザ内で解析）",
     details: (target) => `${target} の詳細`,
   },
@@ -294,6 +312,8 @@ const ja: Messages = {
       `対象の発行 CA が、修正完了（${c.tls}）より前に発行した TLS 証明書です。強制失効の対象のため、再発行して差し替えてください。`,
     affected_smime_before_remediation: (c) =>
       `対象の S/MIME 発行 CA が、修正完了（${c.smime}）より前に発行した証明書です。強制失効の対象範囲に入るため、再発行して差し替えてください。`,
+    affected_expired: () =>
+      "強制失効の対象範囲に入る証明書ですが、有効期限がすでに切れています。失効の有無にかかわらず使えないため、使用中であれば新しい証明書に差し替えてください。",
     jprs_margin_window: (c) =>
       `修正完了（${c.tls}）より後の発行ですが、JPRS の案内は ${c.jprs} までの発行分を対象としています。JPRS の案内で対象かどうかを確認してください。`,
     ct_affected_behind_proxy: (c) =>
@@ -302,7 +322,7 @@ const ja: Messages = {
       `対象の発行 CA の証明書ですが、修正完了（${certType === "S/MIME" ? c.smime : c.tls}）より後に発行されているため、強制失効の対象外です。`,
     unaffected_ca: () => "発行 CA が対象の 15 CA に含まれないため、強制失効の対象外です。",
     sha256_not_in_official_list: () =>
-      "このフィンガープリントは TLS.zip に含まれていません。TLS.zip は TLS 証明書だけを収録しているため、S/MIME 証明書は PEM を貼り付けて確認してください。",
+      "このフィンガープリントは TLS.zip に含まれていません。ただし、フィンガープリントだけでは発行 CA、発行時刻、有効期限を確認できず、入力の誤りにも気づけません。TLS.zip は TLS 証明書だけを収録しているため、S/MIME 証明書はここに一致しなくても対象の場合があります。確実に判定するには PEM を貼り付けてください。",
     probe_error: () => "証明書を取得または解析できなかったため、判定できていません。",
   },
   cdnEdgeNote:
@@ -411,47 +431,47 @@ const ja: Messages = {
   },
   stats: {
     heading: "強制失効の影響統計",
-    lead: "上場企業と公的機関と大学の公式サイトおよび CT ログから逆引きした公開ホストを毎日スキャンし、強制失効の対象証明書を配信中のホスト数と再発行の進み具合を集計しています。",
+    lead: "上場企業と公的機関と大学の公式サイトおよび CT ログから逆引きした公開ホストを毎日スキャンし、強制失効の対象証明書を配信中のホスト数と対応の進み具合を集計しています。",
     scope: (date) =>
       `集計統計のみ公開（個別組織とホスト名は非掲載）。最終スキャン: ${date} JST（毎日 00:00 JST 自動更新）`,
     tiles: {
       label: "現在の状況",
       affected: "対象証明書を配信中",
       affectedSub: (needing) => `SECOM 系対象 CA 使用 ${needing} ホスト中`,
-      reissued: "再発行済み",
+      reissued: "対応済み (再発行または移行)",
       reissuedSub: (needing) => `SECOM 系対象 CA 使用 ${needing} ホスト中`,
       delta: "前日からの増減",
       deltaFirst: "初回スキャン",
       deltaSub: (previousDate, reissuedDelta) =>
         reissuedDelta
-          ? `${previousDate} 比（再発行 ${reissuedDelta}）`
+          ? `${previousDate} 比（対応済み ${reissuedDelta}）`
           : `${previousDate} のスキャンとの差`,
       publicHosts: "公開ホスト",
       publicHostsSub: (resolved) => `対象外と対応済み ${resolved} 件は再スキャン除外`,
     },
-    progressHeading: "再発行の進み具合",
+    progressHeading: "対応の進み具合",
     progressLead:
-      "初回スキャンで接続できた公開ホスト全体の内訳と、ブランドごとの対応率、日ごとの推移です。対象外または再発行済みと確認できたホストは翌日以降の再スキャン対象から外し、残りの対象ホストを毎日追跡します。",
+      "初回スキャンで接続できた公開ホスト全体の内訳と、ブランドごとの対応率、日ごとの推移です。対象外または対応済みと確認できたホストは翌日以降の再スキャン対象から外し、残りの対象ホストを毎日追跡します。",
     compositionCaption: "公開ホストの内訳",
     compositionSummary: (affected, reissued, unreachable, unaffected) =>
-      `対象証明書を配信中 ${affected}、再発行と移行済み ${reissued}${unreachable === null ? "" : `、接続不可 ${unreachable}`}、初回から対象外の CA ${unaffected}`,
+      `対象証明書を配信中 ${affected}、対応済み (再発行または移行) ${reissued}${unreachable === null ? "" : `、接続不可 ${unreachable}`}、初回から対象外の CA ${unaffected}`,
     segments: {
       affected: "対象証明書を配信中",
-      reissued: "再発行と移行済み",
+      reissued: "対応済み (再発行または移行)",
       unreachable: "接続不可",
       unaffected: "初回から対象外の CA",
     },
     warningNote: (count) => `要確認（発行時刻の判定境界）の ${count} ホストは図から除いています。`,
-    brandCaption: "ブランド別の再発行率",
+    brandCaption: "ブランド別の対応率",
     brandSummary: (brand, reissued, total, pct) =>
-      `${brand}: ${total} ホスト中 ${reissued} ホストが再発行済み（${pct}）`,
-    brandReissued: (reissued, total) => `再発行 ${reissued} / ${total}`,
+      `${brand}: ${total} ホスト中 ${reissued} ホストが対応済み（${pct}）`,
+    brandReissued: (reissued, total) => `対応済み ${reissued} / ${total}`,
     dailyCaption: "日ごとの推移",
     dailySummary: (date, affected, reissued, unreachable) =>
-      `${date} 時点で対象証明書を配信中 ${affected} ホスト、再発行済み ${reissued} ホスト${unreachable === null ? "" : `、接続不可 ${unreachable} ホスト`}`,
+      `${date} 時点で対象証明書を配信中 ${affected} ホスト、対応済み ${reissued} ホスト${unreachable === null ? "" : `、接続不可 ${unreachable} ホスト`}`,
     deadlineLabel: "12/19 失効開始予定",
     dailyLegendAffected: "対象証明書を配信中",
-    dailyLegendReissued: "再発行済み",
+    dailyLegendReissued: "対応済み (再発行または移行)",
     dailyLegendServed: "12/19 以降も対象証明書を配信中",
     dailyLegendUnreachable: "接続不可",
     dailyLatestAffected: "配信中",
@@ -550,7 +570,7 @@ const ja: Messages = {
     caveatsHeading: "注意点",
     caveats: [
       "初回スキャンで 443 番ポートへ接続できた公開ホストのみを母集団とし、2 日目以降に接続できなかったホストは母集団から外さず「接続不可」として集計し続けます。",
-      "一度対象外または再発行済みと確認できたホストは翌日以降の再スキャン対象から外し、残りの対象ホストを毎日減らしながら追跡します。",
+      "一度対象外または対応済みと確認できたホストは翌日以降の再スキャン対象から外し、残りの対象ホストを毎日減らしながら追跡します。「対応済み」には、対象 CA からの再発行と他社 CA への移行の両方を含みます。",
       "対象には CT ログ逆引き由来のホストが多く含まれるため、総数に対する割合は日本のサイト全体での割合ではありません。",
       "CDN の背後にあるオリジンサーバーの証明書は、エッジへの接続では見えません。",
       "個別の組織名とホスト名は意図的に掲載していません。",
@@ -611,7 +631,7 @@ const en: Messages = {
     inputLabel: "Targets",
     placeholder:
       "example.jp\nhttps://www.example.ac.jp:8443/\n9F:86:D0:81:… (SHA-256 fingerprint)\n-----BEGIN CERTIFICATE-----",
-    hint: "One hostname or URL per line, up to 30. PEM and SHA-256 are matched in your browser and never sent to the server.",
+    hint: "One hostname or URL per line, up to 30. PEM and SHA-256 are matched in your browser and never sent to the server. Add certificate files (.pem, .crt, .cer or .txt, up to 1 MiB each) with the file button or by drag and drop.",
     dataNote: {
       before: "Matched against TLS.zip attached to ",
       link: "Bugzilla #2096366",
@@ -619,6 +639,18 @@ const en: Messages = {
     },
     includeCt: "Also check CT logs (crt.sh) for origin certs behind CDN/proxy",
     insertSample: "Insert sample hosts",
+    addFiles: "Add files",
+    dropFiles: "Drop files to add them",
+    fileError: (name, error) =>
+      `${name}: ${
+        {
+          too_many: "up to 20 files can be added at once.",
+          too_large: "not read because it is larger than 1 MiB.",
+          unsupported_type: "supported extensions are .pem, .crt, .cer and .txt.",
+          no_certificate: "no certificate found.",
+          unreadable: "could not be read.",
+        }[error]
+      }`,
     clear: "Clear",
     run: "Check",
     running: "Checking…",
@@ -641,6 +673,7 @@ const en: Messages = {
     cdnEdge: "CDN edge",
     ctUnverifiedBadge: "CT unverified",
     kindSha256: "SHA-256 fingerprint lookup",
+    kindSha256NotListed: "Not in TLS.zip (issuing CA and issue date not checked)",
     kindPem: "PEM (parsed in your browser)",
     details: (target) => `Details for ${target}`,
   },
@@ -652,6 +685,8 @@ const en: Messages = {
       `This TLS certificate was issued by an affected CA before the fix was deployed (${c.tls}). It is subject to forced revocation. Reissue and replace it.`,
     affected_smime_before_remediation: (c) =>
       `This certificate was issued by an affected S/MIME CA before the fix was deployed (${c.smime}). It falls within the scope of the forced revocation. Reissue and replace it.`,
+    affected_expired: () =>
+      "This certificate falls within the scope of the forced revocation, but it has already expired. It is unusable whether or not it is revoked, so replace it if it is still in use.",
     jprs_margin_window: (c) =>
       `Issued after the fix (${c.tls}), but the JPRS notice covers certificates issued until ${c.jprs}. Confirm with the JPRS notice whether this one is in scope.`,
     ct_affected_behind_proxy: (c) =>
@@ -661,7 +696,7 @@ const en: Messages = {
     unaffected_ca: () =>
       "The issuing CA is not one of the 15 affected CAs, so this certificate is outside the forced revocation.",
     sha256_not_in_official_list: () =>
-      "This fingerprint is not in TLS.zip. TLS.zip only lists TLS certificates, so paste the PEM to check an S/MIME certificate.",
+      "This fingerprint is not in TLS.zip. A fingerprint alone does not reveal the issuing CA, issue date or expiry, and a mistyped value looks the same as an unlisted one. TLS.zip only lists TLS certificates, so an S/MIME certificate can be affected without matching. Paste the PEM for a definitive verdict.",
     probe_error: () => "The certificate could not be fetched or parsed, so there is no verdict.",
   },
   cdnEdgeNote:
@@ -772,48 +807,48 @@ const en: Messages = {
   },
   stats: {
     heading: "Forced revocation impact statistics",
-    lead: "A daily scan of official sites for listed companies, public agencies, and universities plus public hosts discovered via CT logs, counting hosts that still serve affected certificates and tracking reissuance progress.",
+    lead: "A daily scan of official sites for listed companies, public agencies, and universities plus public hosts discovered via CT logs, counting hosts that still serve affected certificates and tracking remediation progress.",
     scope: (date) =>
       `Aggregated statistics only (no individual organizations or hostnames). Last scan: ${date} JST (updated daily at 00:00 JST)`,
     tiles: {
       label: "Current status",
       affected: "Still affected",
       affectedSub: (needing) => `of ${needing} hosts using affected SECOM CAs`,
-      reissued: "Reissued",
+      reissued: "Resolved (reissued or migrated)",
       reissuedSub: (needing) => `of ${needing} hosts using affected SECOM CAs`,
       delta: "Change since yesterday",
       deltaFirst: "First scan",
       deltaSub: (previousDate, reissuedDelta) =>
         reissuedDelta
-          ? `vs ${previousDate} (reissued ${reissuedDelta})`
+          ? `vs ${previousDate} (resolved ${reissuedDelta})`
           : `vs scan on ${previousDate}`,
       publicHosts: "Public hosts",
       publicHostsSub: (resolved) => `${resolved} resolved hosts excluded from rescans`,
     },
     progressHeading: "Remediation progress",
     progressLead:
-      "Breakdown of reachable public hosts from the baseline scan, brand remediation rates, and the daily trend. Hosts confirmed safe or reissued are removed from subsequent scans so the remaining queue shrinks each day.",
+      "Breakdown of reachable public hosts from the baseline scan, brand remediation rates, and the daily trend. Hosts confirmed safe or resolved are removed from subsequent scans so the remaining queue shrinks each day.",
     compositionCaption: "Public hosts by status",
     compositionSummary: (affected, reissued, unreachable, unaffected) =>
-      `Still affected ${affected}, reissued or migrated ${reissued}${unreachable === null ? "" : `, unreachable ${unreachable}`}, initially unaffected CA ${unaffected}`,
+      `Still affected ${affected}, resolved (reissued or migrated) ${reissued}${unreachable === null ? "" : `, unreachable ${unreachable}`}, initially unaffected CA ${unaffected}`,
     segments: {
       affected: "Still affected",
-      reissued: "Reissued or migrated",
+      reissued: "Resolved (reissued or migrated)",
       unreachable: "Unreachable",
       unaffected: "Initially unaffected CA",
     },
     warningNote: (count) =>
       `${count} warning ${count === "1" ? "host" : "hosts"} (issued near the cutoff) ${count === "1" ? "is" : "are"} left out of the chart.`,
-    brandCaption: "Reissuance by brand",
+    brandCaption: "Resolved hosts by brand",
     brandSummary: (brand, reissued, total, pct) =>
-      `${brand}: ${reissued} of ${total} hosts reissued (${pct})`,
-    brandReissued: (reissued, total) => `reissued ${reissued} / ${total}`,
+      `${brand}: ${reissued} of ${total} hosts resolved (${pct})`,
+    brandReissued: (reissued, total) => `resolved ${reissued} / ${total}`,
     dailyCaption: "Daily trend",
     dailySummary: (date, affected, reissued, unreachable) =>
-      `As of ${date}: ${affected} hosts still affected, ${reissued} hosts reissued${unreachable === null ? "" : `, ${unreachable} hosts unreachable`}`,
+      `As of ${date}: ${affected} hosts still affected, ${reissued} hosts resolved${unreachable === null ? "" : `, ${unreachable} hosts unreachable`}`,
     deadlineLabel: "Dec 19: scheduled start",
     dailyLegendAffected: "Still affected",
-    dailyLegendReissued: "Reissued",
+    dailyLegendReissued: "Resolved (reissued or migrated)",
     dailyLegendServed: "Affected certificates served on or after Dec 19",
     dailyLegendUnreachable: "Unreachable",
     dailyLatestAffected: "Affected",
@@ -928,7 +963,7 @@ const en: Messages = {
     caveatsHeading: "Caveats",
     caveats: [
       "Only public hosts reachable on port 443 during the baseline scan enter the population; hosts unreachable on later days remain in the population as unreachable and continue to be rescanned.",
-      "Once a host is confirmed safe or reissued, it is removed from future daily scans so the active queue shrinks monotonically.",
+      'Once a host is confirmed safe or resolved, it is removed from future daily scans so the active queue shrinks monotonically. "Resolved" covers both reissuance by an affected CA and migration to another CA.',
       "The baseline includes many CT reverse-lookup hosts, so overall shares are not prevalence across all Japanese sites.",
       "Origin certificates behind a CDN are not visible from an edge probe.",
       "Individual organizations and hostnames are intentionally omitted.",

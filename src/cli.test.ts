@@ -3,7 +3,8 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSyn
 import { join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import { describe, expect, it } from "vite-plus/test"
-import { parseArgs } from "./cli.ts"
+import { CheckResponseSchema } from "./core/checker.ts"
+import { exitCodeFor, parseArgs } from "./cli.ts"
 
 const affected = "a".repeat(64)
 const safe = "a0" + "b".repeat(62)
@@ -78,6 +79,41 @@ describe("offline CLI entry point", { timeout: 120_000 }, () => {
     })
   })
 
+  it("parses --timeout, --concurrency, and --fail-on, and rejects out-of-range values", async () => {
+    expect(await parseArgs(["check", "a.jp"])).toMatchObject({
+      failOn: null,
+      timeoutMs: 8000,
+      concurrency: 8,
+    })
+    expect(
+      await parseArgs(["check", "a.jp", "--ci", "--timeout", "500", "--concurrency=2"]),
+    ).toMatchObject({ failOn: "affected", timeoutMs: 500, concurrency: 2 })
+    expect(await parseArgs(["a.jp", "--fail-on=warning", "--ci"])).toMatchObject({
+      failOn: "warning",
+    })
+    for (const args of [
+      ["--timeout", "0"],
+      ["--timeout=1.5"],
+      ["--concurrency", "257"],
+      ["--concurrency"],
+      ["--fail-on", "error"],
+    ]) {
+      await expect(parseArgs(["a.jp", ...args]), args.join(" ")).rejects.toThrow(
+        args[0]!.split("=")[0],
+      )
+    }
+  })
+
+  it("maps results to exit codes by --fail-on severity", () => {
+    const warning = [{ status: "safe" }, { status: "warning" }] as const
+    expect(exitCodeFor(warning, null)).toBe(0)
+    expect(exitCodeFor(warning, "affected")).toBe(0)
+    expect(exitCodeFor(warning, "warning")).toBe(1)
+    expect(exitCodeFor([{ status: "affected" }], "warning")).toBe(1)
+    expect(exitCodeFor([{ status: "affected" }, { status: "error" }], "affected")).toBe(2)
+    expect(exitCodeFor([{ status: "error" }], null)).toBe(0)
+  })
+
   it("rejects unknown options and file errors before a scan", () => {
     withFixture((root) => {
       const invalid = runCli(root, ["--not-an-option", affected])
@@ -114,7 +150,9 @@ describe("offline CLI entry point", { timeout: 120_000 }, () => {
 
       const afterDoubleDash = runCli(root, ["--output=json", "--", "-h"])
       expect(afterDoubleDash.status).toBe(0)
-      expect(afterDoubleDash.stdout).toContain('"Results"')
+      const document: unknown = JSON.parse(afterDoubleDash.stdout)
+      expect(CheckResponseSchema.parse(document).results).toHaveLength(1)
+      expect(Object.keys(Object(document))).toEqual(["results", "checkedAt"])
       expect(afterDoubleDash.stdout).toContain('"-h"')
 
       rmSync(join(root, "public", "data", "tls", "a.bin"))

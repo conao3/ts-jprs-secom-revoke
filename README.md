@@ -45,7 +45,7 @@ SAFE     github.com         Sectigo Public Server Authentication CA DV E36 2026-
 - **Node.js >= 22.18.0** (runs TypeScript entry points directly)
 - **pnpm** (`pnpm@12.9.0`)
 - **unzip** (used by `pnpm run build:index` to extract `TLS.zip`)
-- Or **Nix** (`nix develop` provides Node.js, `pnpm`, `unzip`, and headless OpenJDK 21)
+- Or **Nix** (`nix develop` provides Node.js 24, `pnpm`, a `vp` wrapper for the project-local vite-plus, `unzip`, and headless OpenJDK 21)
 
 ## CLI Usage
 
@@ -55,6 +55,12 @@ Build the local 16-shard `TLS.zip` index once, then scan public or internal targ
 pnpm install && pnpm run build:index
 pnpm run cli -- check --targets jprs.jp certs.nii.ac.jp internal.corp.local:8443 --output table
 node src/cli.ts check --targets jprs.jp --output text
+```
+
+`package.json` declares the CLI as the `jprs-secom-revoke` command. With Nix, run it from a checkout without a build step; the package bundles the index:
+
+```bash
+nix run . -- check --targets jprs.jp --output table
 ```
 
 ### Offline PEM Checks, CT Lookups, and CI
@@ -67,10 +73,24 @@ cat certificates.pem | pnpm run cli -- check --pem-file - --output table
 pnpm run cli -- check --targets-file targets.txt --output json --ci
 ```
 
-- `--output text | table | json`: Selects compact single-line text, padded ASCII columns, or JSON (`{ "Results": [...] }`).
+- `--output text | table | json`: Selects compact single-line text, padded ASCII columns, or JSON (`{ "results": CheckResultItem[], "checkedAt": string }`, the same shape as `POST /api/check`).
 - `--targets-file <path>` and `--pem-file <path|->`: Repeatable file flags (`--option=value` syntax is also accepted). Target files accept one host or 64-character SHA-256 hex fingerprint per line, ignoring blank lines and `#` comments.
-- `--include-ct`: Queries `https://crt.sh` over HTTPS when a host presents a safe CDN or proxy edge certificate, checking for unexpired affected certificates behind the proxy. Omit `--include-ct` when scanning confidential internal hostnames.
-- `--ci`: Returns exit code `1` when any result is `affected`, `2` when any check errors (including missing or corrupted `public/data/tls/*.bin` shards), and `0` otherwise. Invalid CLI arguments or unreadable input files exit `252`.
+- `--include-ct`: Queries `https://crt.sh` over HTTPS when a host presents a safe CDN or proxy edge certificate, checking for unexpired affected certificates behind the proxy. It looks up the exact hostname and, if that has no match, the parent wildcard (`*.example.jp` for `www.example.jp`). Omit `--include-ct` when scanning confidential internal hostnames.
+- `--timeout <ms>` and `--concurrency <n>`: TLS probe timeout per host (default `8000`) and number of inputs checked at once (default `8`, maximum `256`).
+- `--fail-on affected | warning`: Selects the lowest severity that fails the run. `--ci` is the same as `--fail-on affected`.
+
+| Exit code | Meaning                                                                                                                                |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`       | The batch completed. With `--ci` or `--fail-on`, no result reached the selected severity.                                              |
+| `1`       | With `--ci` or `--fail-on`: at least one result reached the selected severity.                                                         |
+| `2`       | With `--ci` or `--fail-on`: at least one check errored, including corrupted `public/data/tls/*.bin` shards. Takes precedence over `1`. |
+| `252`     | Invalid CLI arguments, unreadable input files, or no index shards.                                                                     |
+
+### Verdict Notes
+
+- `affected_expired`: The certificate is in the affected scope but has already expired. The status stays `affected` because the certificate must still be replaced wherever it is in use.
+- `sha256_not_in_official_list`: The status is `safe`, but a fingerprint alone does not reveal the issuing CA, issue date, or expiry, and `TLS.zip` contains no S/MIME certificates. Check the PEM for a definitive verdict.
+- Verdicts are based on the issuing CA name, issue date, and the official list. OCSP and CRL status is not queried, and a host that serves both RSA and ECDSA certificates is judged by the one it selects for the probe.
 
 ## HTTP API
 
@@ -79,9 +99,18 @@ The Cloudflare Worker and local Vite dev server (`pnpm run dev`) expose two endp
 - `GET /api/health`: Returns `200 OK` with `{ "ok": true }` (`405 Method Not Allowed` with `Allow: GET` for other HTTP methods).
 - `POST /api/check`: Accepts JSON `{ "targets": string[], "includeCt"?: boolean }` with 1 to 30 targets per request and a 64 KiB maximum body size. Responds with `Cache-Control: no-store` and `{ "results": CheckResultItem[], "checkedAt": string }`. Loopback, RFC 1918, link-local, CGNAT, ULA, reserved internal suffixes, and DNS records resolving to private or reserved IP ranges are rejected; use the local CLI to scan private networks.
 
+`POST /api/check` also applies these limits:
+
+- **Ports:** Only `443`, `465`, `636`, `853`, `993`, `995`, `4443`, `8443`, `9443`, and `10443` are probed. Other ports return an `error` result for that target; the CLI has no port restriction.
+- **Certificate Transparency:** With `includeCt`, up to 10 hosts per request are looked up, each with at most two `crt.sh` requests. Remaining hosts report `ctError`.
+- **Origin:** Requests whose `Origin` or `Sec-Fetch-Site` header indicates another site return `403`. Clients that send neither header, such as `curl`, are accepted.
+- **Rate:** The Worker allows 20 requests per minute per client IP (per /64 for IPv6) in each Cloudflare location, then returns `429` with `Retry-After: 60`.
+
 ## Impact Statistics
 
-The `/stats/` and `/en/stats/` pages publish daily TLS migration snapshots across 119,984 `.jp` domains sampled from Certificate Transparency (57,809 affected hosts at baseline), segmented by Issuing CA brand (JPRS, SECOM, NII UPKI) and `.jp` domain category (`ac.jp`, `go.jp`, `lg.jp`, `ed.jp`, `or.jp`, `co.jp`, `ne.jp`, and general `.jp`). Refreshing the dataset locally runs through `pnpm run survey:daily` (`scripts/run-daily-survey.ts`).
+The `/stats/` and `/en/stats/` pages publish daily TLS migration snapshots across 119,984 `.jp` domains sampled from Certificate Transparency (57,809 affected hosts at baseline), segmented by Issuing CA brand (JPRS, SECOM, NII UPKI) and `.jp` domain category (`ac.jp`, `go.jp`, `lg.jp`, `ed.jp`, `or.jp`, `co.jp`, `ne.jp`, and general `.jp`). An external scheduler runs `pnpm run survey:daily` (`scripts/run-daily-survey.ts`) at 00:00 JST and dispatches the deploy workflow; `.github/workflows/daily-survey.yml` is a manual fallback.
+
+In `src/data/survey-snapshots.json`, `reissuedAfterRemediation` and the per-brand `reissued` counters cover every resolved host, whether it was reissued by an affected CA or migrated to another CA. `migratedToOtherCa` counts the subset known to have migrated and is absent from snapshots that did not record it.
 
 ## Known Limitations
 
@@ -113,6 +142,8 @@ pnpm run build:index
 pnpm exec vp run check
 pnpm run build
 ```
+
+`nix flake check` builds the package and runs the same checks in the Nix sandbox. `scripts/build-tls-index.ts` accepts a local `TLS.zip` path as its only argument and rejects an archive whose SHA-256 differs from the pinned digest.
 
 ## License
 

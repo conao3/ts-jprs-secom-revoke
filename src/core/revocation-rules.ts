@@ -50,6 +50,7 @@ export const VerdictReasonSchema = z.enum([
   "official_list_match",
   "affected_ca_before_remediation",
   "affected_smime_before_remediation",
+  "affected_expired",
   "jprs_margin_window",
   "ct_affected_behind_proxy",
   "reissued_after_remediation",
@@ -82,6 +83,7 @@ export type CertificateSummary = z.infer<typeof CertificateSummarySchema>
 export type EvaluationInput = {
   cert: CertificateSummary
   inOfficialList: boolean
+  nowMs?: number
 }
 
 export type EvaluationResult = {
@@ -120,11 +122,12 @@ export function evaluateCertificate(input: EvaluationInput): EvaluationResult {
   const matchedCa = findAffectedCa(cert.issuerCn)
   const isCdnEdgeIssuer = isLikelyCdnEdgeIssuer(cert.issuerCn, cert.issuerO)
   const notBeforeMs = Date.parse(cert.notBefore)
+  const isExpired = Date.parse(cert.notAfter) < (input.nowMs ?? Date.now())
 
   if (inOfficialList) {
     return {
       status: "affected",
-      reason: "official_list_match",
+      reason: isExpired ? "affected_expired" : "official_list_match",
       matchedBrand: matchedCa?.brand ?? null,
       matchedCertType: matchedCa?.certType ?? "TLS",
       inOfficialList: true,
@@ -145,8 +148,9 @@ export function evaluateCertificate(input: EvaluationInput): EvaluationResult {
     if (notBeforeMs < cutoffMs) {
       return {
         status: "affected",
-        reason:
-          matchedCa.certType === "S/MIME"
+        reason: isExpired
+          ? "affected_expired"
+          : matchedCa.certType === "S/MIME"
             ? "affected_smime_before_remediation"
             : "affected_ca_before_remediation",
         matchedBrand: matchedCa.brand,

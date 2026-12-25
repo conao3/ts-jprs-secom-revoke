@@ -1,8 +1,18 @@
-import { useMemo, useRef, useState, type RefObject } from "react"
-import { Check, Copy, Download, Eraser, LoaderCircle, ListPlus } from "lucide-react"
+import {
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type DragEvent,
+  type RefObject,
+  type SetStateAction,
+} from "react"
+import { Check, Copy, Download, Eraser, FilePlus, LoaderCircle, ListPlus } from "lucide-react"
 import {
   Button,
   Checkbox,
+  FileTrigger,
+  InputContext,
   Label,
   Link,
   TextArea,
@@ -13,6 +23,12 @@ import {
 import type { CheckResultItem } from "../core/checker.ts"
 import { INCIDENT_REFERENCES, type VerdictStatus } from "../core/revocation-rules.ts"
 import type { Messages } from "../i18n.ts"
+import {
+  ACCEPTED_EXTENSIONS,
+  appendInput,
+  readCertificateFiles,
+  type CertificateFileIssue,
+} from "./certificate-files.ts"
 import { ResultRow } from "./ResultRow.tsx"
 import { buildCsv, MAX_TARGETS, runCheck, type CheckRun } from "./run-check.ts"
 import { useCopy } from "./shared.tsx"
@@ -33,7 +49,7 @@ function downloadCsv(results: readonly CheckResultItem[]) {
 
 export type CheckerState = {
   text: string
-  setText: (value: string) => void
+  setText: Dispatch<SetStateAction<string>>
   includeCt: boolean
   setIncludeCt: (value: boolean) => void
   running: boolean
@@ -97,6 +113,8 @@ export function Checker({ t, state }: { t: Messages; state: CheckerState }) {
   } = state
   const [copied, copy] = useCopy()
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const [fileIssues, setFileIssues] = useState<CertificateFileIssue[]>([])
+  const [dropping, setDropping] = useState(false)
 
   const results = run?.results
   const counts = useMemo(() => {
@@ -115,6 +133,33 @@ export function Checker({ t, state }: { t: Messages; state: CheckerState }) {
   const opensslCommands = visible.flatMap(({ item }) =>
     item.opensslCommand ? [item.opensslCommand] : [],
   )
+
+  async function addFiles(files: Iterable<File> | null) {
+    if (!files) return
+    const added = await readCertificateFiles([...files])
+    setFileIssues(added.issues)
+    if (!added.text) return
+    setText((current) => appendInput(current, added.text))
+    setEmptyNotice(false)
+    inputRef.current?.focus()
+  }
+
+  const onDragOver = (event: DragEvent) => {
+    if (!event.dataTransfer.types.includes("Files")) return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = running ? "none" : "copy"
+    setDropping(!running)
+  }
+  const onDragLeave = (event: DragEvent) => {
+    const next = event.relatedTarget
+    if (!(next instanceof Node && event.currentTarget.contains(next))) setDropping(false)
+  }
+  const onDrop = (event: DragEvent) => {
+    if (!event.dataTransfer.types.includes("Files")) return
+    event.preventDefault()
+    setDropping(false)
+    if (!running) void addFiles(event.dataTransfer.files)
+  }
 
   async function start(input: string) {
     if (!input.trim()) {
@@ -141,7 +186,13 @@ export function Checker({ t, state }: { t: Messages; state: CheckerState }) {
         <h1>{t.check.heading}</h1>
         <p>{t.check.lead}</p>
       </div>
-      <div className="composer">
+      <div
+        className="composer"
+        data-dropping={dropping || undefined}
+        onDragOver={onDragOver}
+        onDragLeave={onDragLeave}
+        onDrop={onDrop}
+      >
         <TextField
           className="composer-field"
           value={text}
@@ -151,8 +202,23 @@ export function Checker({ t, state }: { t: Messages; state: CheckerState }) {
           }}
         >
           <div className="composer-head">
-            <Label className="composer-label">{t.check.inputLabel}</Label>
+            <Label className="composer-label">
+              {dropping ? t.check.dropFiles : t.check.inputLabel}
+            </Label>
             <div className="composer-helpers">
+              {/* Keeps the hidden file input from inheriting the value of the TextField. */}
+              <InputContext.Provider value={null}>
+                <FileTrigger
+                  allowsMultiple
+                  acceptedFileTypes={ACCEPTED_EXTENSIONS}
+                  onSelect={(files) => void addFiles(files)}
+                >
+                  <Button className="btn btn-small btn-ghost" isDisabled={running}>
+                    <FilePlus size={13} aria-hidden="true" />
+                    {t.check.addFiles}
+                  </Button>
+                </FileTrigger>
+              </InputContext.Provider>
               <Button
                 className="btn btn-small btn-ghost"
                 isDisabled={running}
@@ -172,6 +238,7 @@ export function Checker({ t, state }: { t: Messages; state: CheckerState }) {
                     runId.current += 1
                     setRunning(false)
                     setText("")
+                    setFileIssues([])
                     setEmptyNotice(false)
                     inputRef.current?.focus()
                   }}
@@ -225,6 +292,9 @@ export function Checker({ t, state }: { t: Messages; state: CheckerState }) {
         {t.check.dataNote.after}
       </p>
       <div className="notices" role="status">
+        {fileIssues.map(({ name, error }, index) => (
+          <p key={`${index}:${name}`}>{t.check.fileError(name, error)}</p>
+        ))}
         {emptyNotice && <p>{t.check.emptyInput}</p>}
         {run && run.dropped > 0 && <p>{t.check.dropped(run.dropped, MAX_TARGETS)}</p>}
         {run && run.ignoredBlocks > 0 && <p>{t.check.ignoredBlocks(run.ignoredBlocks)}</p>}

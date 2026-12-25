@@ -38,6 +38,7 @@ export type CombinedCategoryStats = {
 
 export type BrandSnapshot = {
   affected: number
+  /** Reissued or migrated to another CA. */
   reissued: number
   error: number
 }
@@ -57,7 +58,10 @@ export type SurveySnapshot = {
     warning: number
     safe: number
     error: number
+    /** Hosts resolved since they were enrolled, by reissuance or by migration to another CA. */
     reissuedAfterRemediation: number
+    /** Subset of `reissuedAfterRemediation` known to have migrated; absent if not recorded. */
+    migratedToOtherCa?: number
     activeQueue: number
     resolvedSkipped: number
   }

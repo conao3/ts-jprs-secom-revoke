@@ -1,10 +1,13 @@
 import { execFileSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { createHash } from "node:crypto"
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
 const BUGZILLA_TLS_ZIP_URL = "https://bugzilla.mozilla.org/attachment.cgi?id=9697840"
+export const EXPECTED_TLS_ZIP_SHA256 =
+  "c378d63e6299840e8baa2a1d44324a8ce57137f201e7f2566a8131b2ba98f84a"
 const OUT_DIR = join(process.cwd(), "public", "data", "tls")
 
 export const EXPECTED_TLS_FINGERPRINTS = 152_917
@@ -111,17 +114,27 @@ export function buildTlsIndexShards(
   }
 }
 
-async function main() {
+export function assertTlsZipDigest(zipBytes: Uint8Array): void {
+  const digest = createHash("sha256").update(zipBytes).digest("hex")
+  if (digest !== EXPECTED_TLS_ZIP_SHA256) {
+    throw new Error(`TLS.zip SHA-256 mismatch: expected ${EXPECTED_TLS_ZIP_SHA256}, got ${digest}`)
+  }
+}
+
+async function downloadTlsZip(): Promise<Uint8Array> {
   const response = await fetch(BUGZILLA_TLS_ZIP_URL, {
-    headers: {
-      "User-Agent":
-        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36",
-    },
+    headers: { "User-Agent": "tls-zip-index-builder/1.0" },
   })
   if (!response.ok) {
     throw new Error(`Failed to fetch TLS.zip: ${response.status} ${response.statusText}`)
   }
-  const zipBytes = new Uint8Array(await response.arrayBuffer())
+  return new Uint8Array(await response.arrayBuffer())
+}
+
+async function main() {
+  const localZip = process.argv[2]
+  const zipBytes = localZip ? new Uint8Array(readFileSync(localZip)) : await downloadTlsZip()
+  assertTlsZipDigest(zipBytes)
 
   const tmpDir = mkdtempSync(join(tmpdir(), "jprs-secom-tls-index-"))
   let rawText: string

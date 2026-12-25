@@ -7,6 +7,9 @@
   "engines": {
     "node": ">=22.18.0"
   },
+  "bin": {
+    "jprs-secom-revoke": "src/cli.ts"
+  },
   "scripts": {
     "dev": "vp dev --host 127.0.0.1",
     "build": "vp build",
@@ -26,7 +29,7 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261217.1",
-    "@types/node": "^26.6.12",
+    "@types/node": "^24.19.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",

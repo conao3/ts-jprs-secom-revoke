@@ -25,12 +25,16 @@ function makeCert(overrides: Partial<CertificateSummary> = {}): CertificateSumma
     subjectCn: "example.jp",
     sanDnsNames: ["example.jp"],
     notBefore: "2026-09-07T06:43:35Z",
-    notAfter: "2027-09-07T06:43:35Z",
+    notAfter: "2049-09-07T06:43:35Z",
     signatureAlgorithm: "SHA256withRSA",
     ocspUrls: [],
     crlUrls: [],
     ...overrides,
   }
+}
+
+function evaluate(cert: CertificateSummary, inOfficialList: boolean, nowMs: number) {
+  return evaluateCertificate({ cert, inOfficialList, nowMs })
 }
 
 describe("revocation rules", () => {
@@ -65,6 +69,30 @@ describe("revocation rules", () => {
     })
     expect(res.status).toBe("warning")
     expect(res.reason).toBe("jprs_margin_window")
+  })
+
+  it("reports expired certificates in the affected scope with their own reason", () => {
+    const cert = makeCert({ notAfter: "2026-12-01T00:00:00Z" })
+    const before = Date.parse("2026-11-30T23:59:59Z")
+    const after = Date.parse("2026-12-01T00:00:01Z")
+    const smime = { ...cert, issuerCn: "SECOM Passport for PublicID SMIME RSA CA 2024" }
+
+    expect(evaluate(cert, true, before).reason).toBe("official_list_match")
+    expect(evaluate(cert, false, before).reason).toBe("affected_ca_before_remediation")
+    expect(evaluate(smime, false, before).reason).toBe("affected_smime_before_remediation")
+    for (const result of [
+      evaluate(cert, true, after),
+      evaluate(cert, false, after),
+      evaluate(smime, false, after),
+    ]) {
+      expect(result).toMatchObject({ status: "affected", reason: "affected_expired" })
+    }
+
+    const reissued = { ...cert, notBefore: "2026-11-20T00:00:00Z" }
+    expect(evaluate(reissued, false, after)).toMatchObject({
+      status: "safe",
+      reason: "reissued_after_remediation",
+    })
   })
 
   it("marks reissued certificates after cutoff as safe", () => {
