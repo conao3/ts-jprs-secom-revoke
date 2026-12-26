@@ -154,6 +154,13 @@ describe("check API boundary", () => {
     expect(loadShard).not.toHaveBeenCalled()
   })
 
+  it("never connects to an IPv4 literal written with full-width digits", async () => {
+    const connector = vi.fn().mockRejectedValue(new Error("unexpected"))
+    const item = await checkSingleTarget("１２７.０.０.１", { connector, loadShard: loadTestShard })
+    expect(item.status).toBe("error")
+    expect(connector).not.toHaveBeenCalled()
+  })
+
   it("keeps results ordered and never reports a missing or truncated shard as safe", async () => {
     const connector = vi.fn()
     const request = new Request(url, {
@@ -330,6 +337,36 @@ describe("TLS certificate probe over a mock transport", () => {
     await expect(
       probeTlsCertificates("example.test", 443, () => Promise.resolve(ccs.conn)),
     ).rejects.toThrow("encrypted handshake")
+  })
+
+  it("returns the certificate when an alert follows it in the same chunk", async () => {
+    const certRecord = [0x16, 3, 3, 0, 12, 0x0b, 0, 0, 8, 0, 0, 5, 0, 0, 2, 0x30, 0]
+    for (const alert of [
+      [2, 40],
+      [1, 0],
+    ]) {
+      const { conn } = mockTransport(new Uint8Array([...certRecord, 0x15, 3, 3, 0, 2, ...alert]))
+      await expect(
+        probeTlsCertificates("example.test", 443, () => Promise.resolve(conn)),
+      ).resolves.toEqual([new Uint8Array([0x30, 0])])
+    }
+  })
+
+  it("rejects oversized OID subidentifiers and still decodes a 128-bit UUID arc", () => {
+    const uuidArc = [0x69, 0x83, ...Array<number>(17).fill(0xff), 0x7f]
+    expect(decodeOid(new Uint8Array(uuidArc), 0, uuidArc.length)).toBe(`2.25.${2n ** 128n - 1n}`)
+
+    const longestArc = new Uint8Array(32).fill(0xff)
+    longestArc[31] = 0x7f
+    expect(decodeOid(longestArc, 0, 32)).toBe(`2.${2n ** 224n - 81n}`)
+
+    const hostile = new Uint8Array(64 * 1024).fill(0xff)
+    hostile[hostile.length - 1] = 0x7f
+    expect(() => decodeOid(hostile, 0, 33)).toThrow("Unterminated")
+    expect(() => decodeOid(hostile, 0, hostile.length)).toThrow("exceeded 32 bytes")
+    expect(() => decodeOid(hostile, hostile.length - 33, hostile.length)).toThrow(
+      "exceeded 32 bytes",
+    )
   })
 
   it("decodes X.690 2.x multibyte OIDs, survives repeated socket errors, and surfaces CT errors", async () => {

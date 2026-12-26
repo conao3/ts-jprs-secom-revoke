@@ -249,17 +249,6 @@ describe("prerendered pages", () => {
         route.lang === "ja"
           ? "https://s.conao3.com/blog/2026/a4d49c"
           : "https://s.conao3.com/blog/2026/97c448"
-      for (const href of [
-        `href="https://s.conao3.com/"`,
-        `href="https://s.conao3.com/${route.lang}/portfolio/"`,
-        `href="https://s.conao3.com/sites/"`,
-        `href="https://s.conao3.com/${route.lang}/contributions/"`,
-        `href="https://github.com/conao3"`,
-        `href="https://x.com/conao_3"`,
-        `href="${writeup}"`,
-      ]) {
-        expect(html, `${label} ${href}`).toContain(href)
-      }
       const footer = /<footer[^>]*>([\s\S]*?)<\/footer>/.exec(html)?.[1] ?? ""
       expect(html.match(/<footer[\s>]/g), label).toHaveLength(1)
       for (const href of [

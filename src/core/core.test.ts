@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test"
 import { MESSAGES } from "../i18n.ts"
 import { CUTOFF_LABELS } from "../ui/format.ts"
 import {
+  AFFECTED_ISSUING_CAS,
   buildOpensslCheckCommand,
   CertificateSummarySchema,
   evaluateCertificate,
@@ -39,10 +40,29 @@ function evaluate(cert: CertificateSummary, inOfficialList: boolean, nowMs: numb
 
 describe("revocation rules", () => {
   it("matches all 13 TLS and 2 S/MIME official CAs case-insensitively", () => {
-    expect(findAffectedCa("JPRS OV RSA CA 2024 G1")?.brand).toBe("JPRS")
-    expect(findAffectedCa("secom passport for web sr 3.0 ca")?.brand).toBe("SECOM")
-    expect(findAffectedCa("NII Open Domain CA - G8 RSA")?.brand).toBe("NII UPKI")
-    expect(findAffectedCa("SECOM Passport for PublicID SMIME RSA CA 2024")?.certType).toBe("S/MIME")
+    const expected = [
+      ["JPRS Organization Validation Authority - G4", "JPRS", "TLS"],
+      ["JPRS Domain Validation Authority - G4", "JPRS", "TLS"],
+      ["JPRS OV RSA CA 2024 G1", "JPRS", "TLS"],
+      ["JPRS OV ECC CA 2024 G1", "JPRS", "TLS"],
+      ["JPRS DV RSA CA 2024 G1", "JPRS", "TLS"],
+      ["JPRS DV ECC CA 2024 G1", "JPRS", "TLS"],
+      ["SECOM Passport for Web SR 3.0 CA", "SECOM", "TLS"],
+      ["SECOM Passport for Web OV RSA CA 2024", "SECOM", "TLS"],
+      ["SECOM Passport for Web OV ECC CA 2024", "SECOM", "TLS"],
+      ["NII Open Domain CA - G8 RSA", "NII UPKI", "TLS"],
+      ["NII Open Domain CA - G8 ECC", "NII UPKI", "TLS"],
+      ["NII Open Domain CA - G7 RSA", "NII UPKI", "TLS"],
+      ["NII Open Domain CA - G7 ECC", "NII UPKI", "TLS"],
+      ["SECOM Passport for PublicID SMIME RSA CA 2023", "SECOM", "S/MIME"],
+      ["SECOM Passport for PublicID SMIME RSA CA 2024", "SECOM", "S/MIME"],
+    ] as const
+    expect(AFFECTED_ISSUING_CAS).toEqual(
+      expected.map(([cn, brand, certType]) => ({ cn, brand, certType })),
+    )
+    for (const [cn, brand, certType] of expected) {
+      expect(findAffectedCa(cn.toLowerCase()), cn).toEqual({ cn, brand, certType })
+    }
     expect(findAffectedCa("SECOM Passport for Web EV RSA CA 2024")).toBeNull()
   })
 
@@ -151,6 +171,9 @@ describe("revocation rules", () => {
   it("sanitizes openssl check command", () => {
     const cmd = buildOpensslCheckCommand("jprs.jp", 443)
     expect(cmd).toContain("-connect jprs.jp:443 -servername jprs.jp")
+    expect(buildOpensslCheckCommand("jprs.jp; $(touch /tmp/x) | `id` 'a' \"b\" &\n>c")).toBe(
+      "openssl s_client -connect jprs.jptouchtmpxidabc:443 -servername jprs.jptouchtmpxidabc </dev/null 2>/dev/null | openssl x509 -noout -issuer -dates -serial -fingerprint -sha256",
+    )
   })
 })
 
@@ -226,6 +249,31 @@ describe("target parser and SSRF guard", () => {
       raw: "0A29E44ED7B441B15C0F434CAF43E203B59892D0661D7CA1953F8911C6E92460",
       sha256: "0a29e44ed7b441b15c0f434caf43e203b59892d0661d7ca1953f8911c6e92460",
     })
+  })
+
+  it("converts internationalized hostnames to Punycode without accepting URL syntax", () => {
+    for (const [input, hostname, port] of [
+      ["日本語.jp", "xn--wgv71a119e.jp", 443],
+      ["WWW.日本語.jp:8443", "www.xn--wgv71a119e.jp", 8443],
+      ["日本語。jp。", "xn--wgv71a119e.jp", 443],
+      ["https://日本語.jp/", "xn--wgv71a119e.jp", 443],
+    ] as const) {
+      expect(parseSingleTarget(input), input).toEqual({ kind: "host", raw: input, hostname, port })
+    }
+    for (const input of [
+      "user@日本語.jp",
+      "日本語.jp#x",
+      "日本語.jp?x",
+      "日本語.jp\\x",
+      "日本語%2ejp",
+      "日本 語.jp",
+      "日本\t語.jp",
+      "日本語\uff0fx.jp",
+      "日本語",
+      `${"あ".repeat(63)}.jp`,
+    ]) {
+      expect(parseSingleTarget(input).kind, input).toBe("invalid")
+    }
   })
 
   it("accepts single-label internal hosts and IPv6 literals only when allowPrivateHosts is true", () => {

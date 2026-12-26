@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { gunzipSync } from "node:zlib"
@@ -103,6 +104,29 @@ describe("daily survey host states", () => {
     const path = join(process.cwd(), "data", "survey-roster.json.gz")
     const roster: Roster = JSON.parse(gunzipSync(readFileSync(path)).toString("utf8"))
     expect(() => assertActiveHostsHaveBrand(roster)).not.toThrow()
+  })
+})
+
+// --help keeps every case from starting a scan: options are parsed before the help text is printed.
+function runSurveyHelp(...args: string[]) {
+  return spawnSync(process.execPath, ["scripts/run-daily-survey.ts", "--help", ...args], {
+    encoding: "utf8",
+  })
+}
+
+describe("--date-jst", () => {
+  it("rejects malformed, impossible, and missing dates", () => {
+    for (const args of [["nonsense"], ["2026-02-30"], ["2026-99-99"], []]) {
+      const result = runSurveyHelp("--date-jst", ...args)
+      expect(result.status, args[0]).toBe(1)
+      expect(result.stderr, args[0]).toContain("--date-jst must be a valid YYYY-MM-DD date")
+    }
+  })
+
+  it("accepts a calendar date and an empty string", () => {
+    for (const date of ["2026-12-27", "2028-02-29", ""]) {
+      expect(runSurveyHelp("--date-jst", date).status, date).toBe(0)
+    }
   })
 })
 

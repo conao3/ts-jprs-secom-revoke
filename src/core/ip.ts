@@ -5,7 +5,7 @@ export function parseIpv4Bytes(host: string): [number, number, number, number] |
   for (const part of parts) {
     if (!/^(?:0|[1-9]\d{0,2})$/.test(part)) return null
     const num = Number(part)
-    if (num < 0 || num > 255) return null
+    if (num > 255) return null
     out.push(num)
   }
   return [out[0]!, out[1]!, out[2]!, out[3]!]
@@ -65,7 +65,7 @@ export function isIpLiteral(hostname: string): boolean {
   return parseIpv4Bytes(hostname) !== null || parseIpv6Bytes(hostname) !== null
 }
 
-function isPrivateOrReservedIpv4Octets(a: number, b: number, c: number, _d: number): boolean {
+function isPrivateOrReservedIpv4Octets(a: number, b: number, c: number): boolean {
   if (a === 0) return true
   if (a === 10) return true
   if (a === 100 && (b & 0xc0) === 64) return true
@@ -85,7 +85,7 @@ function isPrivateOrReservedIpv4Octets(a: number, b: number, c: number, _d: numb
 export function isPrivateOrReservedIp(ip: string): boolean {
   const v4 = parseIpv4Bytes(ip)
   if (v4) {
-    return isPrivateOrReservedIpv4Octets(v4[0], v4[1], v4[2], v4[3])
+    return isPrivateOrReservedIpv4Octets(v4[0], v4[1], v4[2])
   }
   const v6 = parseIpv6Bytes(ip)
   if (!v6) return true
@@ -95,12 +95,12 @@ export function isPrivateOrReservedIp(ip: string): boolean {
     return true
   }
   if (first10Zero && v6[10] === 0xff && v6[11] === 0xff) {
-    return isPrivateOrReservedIpv4Octets(v6[12]!, v6[13]!, v6[14]!, v6[15]!)
+    return isPrivateOrReservedIpv4Octets(v6[12]!, v6[13]!, v6[14]!)
   }
   if (v6[0] === 0x00 && v6[1] === 0x64 && v6[2] === 0xff && v6[3] === 0x9b) {
     if (v6[4] === 0x00 && v6[5] === 0x01) return true
     if (v6.subarray(4, 12).every((b) => b === 0)) {
-      return isPrivateOrReservedIpv4Octets(v6[12]!, v6[13]!, v6[14]!, v6[15]!)
+      return isPrivateOrReservedIpv4Octets(v6[12]!, v6[13]!, v6[14]!)
     }
   }
   if ((v6[0]! & 0xfe) === 0xfc) return true

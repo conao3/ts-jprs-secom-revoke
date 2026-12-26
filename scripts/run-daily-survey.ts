@@ -95,6 +95,16 @@ function parsePositiveInt(name: string, raw: string | undefined, min: number): n
   return n
 }
 
+/** An empty string selects the current JST date. */
+function parseDateJst(name: string, raw: string | undefined): string {
+  if (raw === "") return raw
+  const ms = /^\d{4}-\d{2}-\d{2}$/.test(raw ?? "") ? Date.parse(`${raw}T00:00:00Z`) : Number.NaN
+  if (raw === undefined || Number.isNaN(ms) || new Date(ms).toISOString().slice(0, 10) !== raw) {
+    throw new Error(`${name} must be a valid YYYY-MM-DD date (got ${String(raw)})`)
+  }
+  return raw
+}
+
 function parseArgs(argv: string[]) {
   let concurrency = 180
   let timeoutMs = 4000
@@ -113,7 +123,7 @@ function parseArgs(argv: string[]) {
     else if (a === "--retry-concurrency") retryConcurrency = parsePositiveInt(a, argv[++i], 1)
     else if (a === "--retry-timeout") retryTimeoutMs = parsePositiveInt(a, argv[++i], 1)
     else if (a === "--from-jsonl-dir") fromJsonlDir = resolve(argv[++i]!)
-    else if (a === "--date-jst") dateJstOverride = argv[++i]!
+    else if (a === "--date-jst") dateJstOverride = parseDateJst(a, argv[++i])
     else if (a === "--no-update-roster") updateRoster = false
     else if (a === "-h" || a === "--help") help = true
     else throw new Error(`Unknown option: ${a}`)

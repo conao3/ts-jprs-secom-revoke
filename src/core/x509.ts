@@ -65,6 +65,9 @@ function readChildren(buf: Uint8Array, node: Asn1Node): Asn1Node[] {
   return out
 }
 
+// A 128-bit UUID arc needs 19 bytes. The cap keeps BigInt decoding cheap for hostile certificates.
+const MAX_OID_SUBIDENTIFIER_BYTES = 32
+
 export function decodeOid(buf: Uint8Array, start: number, end: number): string {
   if (start >= end) throw new Error("Empty ASN.1 OBJECT IDENTIFIER")
   if ((buf[end - 1]! & 0x80) !== 0) {
@@ -72,18 +75,20 @@ export function decodeOid(buf: Uint8Array, start: number, end: number): string {
   }
   const subs: bigint[] = []
   let value = 0n
-  let subStart = true
+  let subStart = start
   for (let i = start; i < end; i++) {
     const b = buf[i]!
-    if (subStart && b === 0x80) {
+    if (i === subStart && b === 0x80) {
       throw new Error("Non-minimal ASN.1 OBJECT IDENTIFIER subidentifier")
     }
-    subStart = false
+    if (i - subStart >= MAX_OID_SUBIDENTIFIER_BYTES) {
+      throw new Error("ASN.1 OBJECT IDENTIFIER subidentifier exceeded 32 bytes")
+    }
     value = (value << 7n) | BigInt(b & 0x7f)
     if ((b & 0x80) === 0) {
       subs.push(value)
       value = 0n
-      subStart = true
+      subStart = i + 1
     }
   }
   const first = subs[0]!
