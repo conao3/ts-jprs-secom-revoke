@@ -37,6 +37,10 @@ function makeTestPem(subjectCn: string): { pem: string; sha256: string } {
   }
 }
 
+function plannedLines(text: string): string[] {
+  return planInput(text).segments.map((segment) => (segment.kind === "line" ? segment.raw : "pem"))
+}
+
 describe("browser check planner, CSV exporter, and batch runner", () => {
   it("plans mixed hosts, hashes, and PEM blocks while deduplicating and counting non-cert blocks", () => {
     const { pem } = makeTestPem("pem.example.jp")
@@ -58,6 +62,11 @@ describe("browser check planner, CSV exporter, and batch runner", () => {
       { kind: "pem", text: `${pem}\n${pem}` },
       { kind: "line", raw: "sub.example.jp:8443" },
     ])
+  })
+
+  it("skips whole comment lines and comma pieces that start with #", () => {
+    expect(plannedLines("# skip a.jp, secret.example.jp\nb.jp")).toEqual(["b.jp"])
+    expect(plannedLines("  # a.jp, b.jp\r\nc.jp, # note, d.jp")).toEqual(["c.jp", "d.jp"])
   })
 
   it("prefixes formula-injection triggers and escapes quotes, commas, and newlines in CSV output", () => {

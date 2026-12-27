@@ -51,13 +51,16 @@ export function planInput(text: string): InputPlan {
   let ignoredBlocks = 0
 
   const pushLines = (chunk: string) => {
-    for (const piece of chunk.split(/[\r\n,]+/)) {
-      const raw = piece.trim()
-      if (!raw || raw.startsWith("#")) continue
-      const key = raw.toLowerCase()
-      if (seen.has(key)) continue
-      seen.add(key)
-      segments.push({ kind: "line", raw })
+    for (const line of chunk.split(/[\r\n]+/)) {
+      if (line.trim().startsWith("#")) continue
+      for (const piece of line.split(",")) {
+        const raw = piece.trim()
+        if (!raw || raw.startsWith("#")) continue
+        const key = raw.toLowerCase()
+        if (seen.has(key)) continue
+        seen.add(key)
+        segments.push({ kind: "line", raw })
+      }
     }
   }
 

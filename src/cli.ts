@@ -72,8 +72,6 @@ async function readStdinStream(): Promise<string> {
   for await (const chunk of process.stdin) {
     if (Buffer.isBuffer(chunk)) {
       chunks.push(chunk)
-    } else if (typeof chunk === "string") {
-      chunks.push(Buffer.from(chunk))
     } else {
       chunks.push(Buffer.from(chunk))
     }

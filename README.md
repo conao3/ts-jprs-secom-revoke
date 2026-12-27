@@ -108,7 +108,7 @@ The Cloudflare Worker and local Vite dev server (`pnpm run dev`) expose two endp
 
 ## Impact Statistics
 
-The `/stats/` and `/en/stats/` pages publish daily TLS migration snapshots across 119,984 `.jp` domains sampled from Certificate Transparency (57,809 affected hosts at baseline), segmented by Issuing CA brand (JPRS, SECOM, NII UPKI) and `.jp` domain category (`ac.jp`, `go.jp`, `lg.jp`, `ed.jp`, `or.jp`, `co.jp`, `ne.jp`, and general `.jp`). An external scheduler runs `pnpm run survey:daily` (`scripts/run-daily-survey.ts`) at 00:00 JST and dispatches the deploy workflow; `.github/workflows/daily-survey.yml` is a manual fallback.
+The `/stats/` and `/en/stats/` pages publish daily TLS migration snapshots across 38,171 `.jp` hosts (18,248 affected at baseline), segmented by Issuing CA brand (JPRS, SECOM, NII UPKI) and `.jp` domain category (`ac.jp`, `go.jp`, `lg.jp`, `ed.jp`, `or.jp`, `co.jp`, `ne.jp`, and general `.jp`). An external scheduler runs `pnpm run survey:daily` (`scripts/run-daily-survey.ts`) at 00:00 JST and dispatches the deploy workflow; `.github/workflows/daily-survey.yml` is a manual fallback.
 
 In `src/data/survey-snapshots.json`, `reissuedAfterRemediation` and the per-brand `reissued` counters cover every resolved host, whether it was reissued by an affected CA or migrated to another CA. `migratedToOtherCa` counts the subset known to have migrated and is absent from snapshots that did not record it.
 

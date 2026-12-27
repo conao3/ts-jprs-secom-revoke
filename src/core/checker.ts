@@ -91,6 +91,17 @@ function parsePort(portStr: string): number | null {
   return Number.isInteger(port) && port >= 1 && port <= 65535 ? port : null
 }
 
+/** Converts a non-ASCII hostname to Punycode. Returns null if it is not a plain hostname. */
+function toAsciiHostname(hostname: string): string | null {
+  if (/^[\x20-\x7e]*$/.test(hostname)) return hostname
+  if (!/^[a-z0-9.\-\u0080-\u{10ffff}]+$/iu.test(hostname)) return null
+  try {
+    return new URL(`http://${hostname}`).hostname
+  } catch {
+    return null
+  }
+}
+
 export function parseSingleTarget(
   rawInput: string,
   options?: { allowPrivateHosts?: boolean },
@@ -194,7 +205,7 @@ export function parseSingleTarget(
     }
   }
 
-  hostname = hostname.replace(/\.+$/, "").toLowerCase()
+  hostname = (toAsciiHostname(hostname) ?? "").replace(/\.+$/, "").toLowerCase()
   if (hostname.length === 0 || hostname.length > 253) {
     return { kind: "invalid", raw: trimmed, error: invalidHostError }
   }

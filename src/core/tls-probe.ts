@@ -209,26 +209,27 @@ async function readTlsCertificates(
       }
       if (contentType === 0x16) {
         handshakeBuf = concatBytes(handshakeBuf, recPayload)
-      }
-    }
+        while (handshakeBuf.length >= 4) {
+          const hsType = handshakeBuf[0]!
+          const hsLen = (handshakeBuf[1]! << 16) | (handshakeBuf[2]! << 8) | handshakeBuf[3]!
+          if (hsLen > MAX_TLS_HANDSHAKE_BYTES) {
+            throw new Error("TLS handshake message exceeded 1 MiB")
+          }
+          if (handshakeBuf.length < 4 + hsLen) break
+          const hsPayload = handshakeBuf.subarray(4, 4 + hsLen)
+          handshakeBuf = handshakeBuf.subarray(4 + hsLen)
 
-    while (handshakeBuf.length >= 4) {
-      const hsType = handshakeBuf[0]!
-      const hsLen = (handshakeBuf[1]! << 16) | (handshakeBuf[2]! << 8) | handshakeBuf[3]!
-      if (hsLen > MAX_TLS_HANDSHAKE_BYTES) throw new Error("TLS handshake message exceeded 1 MiB")
-      if (handshakeBuf.length < 4 + hsLen) break
-      const hsPayload = handshakeBuf.subarray(4, 4 + hsLen)
-      handshakeBuf = handshakeBuf.subarray(4 + hsLen)
-
-      if (hsType === 0x0b) {
-        const certs = parseCertificateHandshake(hsPayload)
-        if (certs.length === 0) {
-          throw new Error("Server sent an empty TLS certificate chain")
+          if (hsType === 0x0b) {
+            const certs = parseCertificateHandshake(hsPayload)
+            if (certs.length === 0) {
+              throw new Error("Server sent an empty TLS certificate chain")
+            }
+            return certs
+          }
+          if (hsType === 0x0e) {
+            throw new Error("Server finished TLS hello without sending a certificate")
+          }
         }
-        return certs
-      }
-      if (hsType === 0x0e) {
-        throw new Error("Server finished TLS hello without sending a certificate")
       }
     }
   }
