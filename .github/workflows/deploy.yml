@@ -23,6 +23,10 @@ jobs:
           ref: ${{ inputs.ref || github.sha }}
           fetch-depth: 0
       - uses: cachix/install-nix-action@v32.1.1
+      - uses: nix-community/cache-nix-action@v7.0.2
+        with:
+          primary-key: nix-deploy-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-
       - run: nix develop --command pnpm install --frozen-lockfile
       - run: nix develop --command pnpm run build:index
       - run: nix develop --command pnpm exec vp run check

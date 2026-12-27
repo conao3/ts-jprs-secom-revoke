@@ -21,6 +21,10 @@ jobs:
         with:
           fetch-depth: 0
       - uses: cachix/install-nix-action@v32.1.1
+      - uses: nix-community/cache-nix-action@v7.0.2
+        with:
+          primary-key: nix-survey-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-
       - run: nix develop --command pnpm install --frozen-lockfile
       - run: nix develop --command pnpm run build:index
       - run: nix develop --command node scripts/run-daily-survey.ts --concurrency 180 --timeout 4000
