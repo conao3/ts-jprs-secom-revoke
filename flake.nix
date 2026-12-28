@@ -37,7 +37,7 @@
               pnpm
               ;
             fetcherVersion = 5;
-            hash = "sha256-wpZ76OxNSqFCGPL7+j/EpaxXe83B+Qzqvj8KRhKgpAQ=";
+            hash = "sha256-630chrBPcqhglqotb1+tShUak8j+yMWqyiv117MqFoA=";
           };
 
           tsrsBinary = lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
