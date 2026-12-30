@@ -3200,6 +3200,7 @@
     {
       "dateJst": "2026-12-30",
       "scannedAt": "2026-12-30T15:00:39Z",
+      "filledFrom": "2026-12-31",
       "totals": {
         "monitored": 38171,
         "reachable": 38031,

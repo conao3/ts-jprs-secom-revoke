@@ -210,6 +210,12 @@ describe("prerendered pages", () => {
       if (surveyDataset.snapshots.length < 2) {
         expect(html, label).toContain(route.lang === "ja" ? "初回スキャン" : "First scan")
       }
+      for (const { dateJst, filledFrom } of surveyDataset.snapshots) {
+        if (filledFrom === undefined) continue
+        expect(html, label).toContain(
+          MESSAGES[route.lang].stats.dailyNoteFilled(dateJst, filledFrom),
+        )
+      }
       expect(html, label).toContain(route.lang === "ja" ? "表で見る" : "Show as table")
       expect(html, label).toContain(
         "https://github.com/conao3/ts-jprs-secom-revoke/blob/master/src/data/survey-snapshots.json",
