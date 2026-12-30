@@ -1,4 +1,8 @@
-# jprs-secom-revoke
+<p align="center"><img src="docs/assets/banner.png" alt="jprs-secom-revoke: Batch TLS and S/MIME certificate checker and SHA1PRNG lab" width="880"></p>
+<p align="center"><strong>Batch TLS and S/MIME certificate checker and SHA1PRNG lab</strong></p>
+<p align="center"><a href="https://github.com/conao3/ts-jprs-secom-revoke/actions/workflows/ci.yml"><img src="https://github.com/conao3/ts-jprs-secom-revoke/actions/workflows/ci.yml/badge.svg?branch=master" alt="CI"></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/conao3/ts-jprs-secom-revoke" alt="License: Apache-2.0"></a> <a href="https://github.com/conao3/ts-jprs-secom-revoke/stargazers"><img src="https://img.shields.io/github/stars/conao3/ts-jprs-secom-revoke?style=flat" alt="GitHub stars"></a></p>
+<p align="center"><a href="#quick-start">Quick start</a> | <a href="#example-checks">Example checks</a> | <a href="#core-modules">Core modules</a> | <a href="#license">License</a> | <a href="https://jprs-secom-revoke.conao3.com/">Web app</a></p>
+<h1>jprs-secom-revoke</h1>
 
 The December 2026 SECOM Trust Systems, JPRS, and NII UPKI forced certificate revocation incident ([Mozilla Bugzilla #2096366](https://bugzilla.mozilla.org/show_bug.cgi?id=2096366) | [Bug #2104473](https://bugzilla.mozilla.org/show_bug.cgi?id=2104473)) requires operators to check large domain inventories and offline certificate artifacts quickly. `jprs-secom-revoke` is a batch TLS and S/MIME certificate revocation checker and OpenJDK SHA1PRNG reproducibility lab built in TypeScript.
 
