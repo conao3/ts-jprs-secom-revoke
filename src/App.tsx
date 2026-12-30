@@ -4,6 +4,7 @@ import { Link } from "react-aria-components"
 import { INCIDENT_REFERENCES } from "./core/revocation-rules.ts"
 import { MESSAGES } from "./i18n.ts"
 import { pageMeta, parseRoute, routePath, structuredData, TAB_IDS, type Route } from "./seo.ts"
+import { AdSlot } from "./ui/AdSlot.tsx"
 import { Checker, useCheckerState } from "./ui/Checker.tsx"
 import { Footer } from "./ui/Footer.tsx"
 import { Incident } from "./ui/Incident.tsx"
@@ -161,6 +162,7 @@ export function App({ initialPath }: { initialPath: string }) {
           {route.tab === "lab" && <Sha1PrngLab t={t} />}
           {route.tab === "incident" && <Incident t={t} />}
         </div>
+        <AdSlot label={t.adLabel} />
       </main>
       <Footer t={t} />
     </>

@@ -315,6 +315,48 @@ describe("prerendered pages", () => {
     expect(css).not.toContain("11.5px")
   })
 
+  it("adds AdSense tags, the ad slot and the Privacy Policy link to every public page", () => {
+    const adsenseMeta = '<meta name="google-adsense-account" content="ca-pub-6967466971667895" />'
+    const adsenseScript =
+      '<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6967466971667895" crossorigin="anonymous"></script>'
+    for (const { route, html } of pages) {
+      const label = routePath(route)
+      const head = html.slice(0, html.indexOf("</head>"))
+      expect(head.split(adsenseMeta).length - 1, label).toBe(1)
+      expect(head.split(adsenseScript).length - 1, label).toBe(1)
+      const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"))
+      expect(main, label).toContain('class="ad-slot-frame"')
+      expect(main, label).toContain('data-ad-client="ca-pub-6967466971667895"')
+      expect(main, label).toContain('data-ad-slot="3903502127"')
+      expect(main, label).toContain(
+        `<p class="ad-slot-label">${route.lang === "ja" ? "広告" : "Advertisements"}</p>`,
+      )
+      expect(html.indexOf('data-ad-slot="3903502127"'), label).toBeLessThan(html.indexOf("<footer"))
+      const footer = /<footer[^>]*>([\s\S]*?)<\/footer>/.exec(html)?.[1] ?? ""
+      expect(footer, label).toContain(`href="https://s.conao3.com/${route.lang}/privacy/"`)
+      expect(footer, label).toContain(
+        route.lang === "ja" ? "プライバシーポリシー" : "Privacy Policy",
+      )
+    }
+  })
+
+  it("keeps ads.txt, _headers, index.html and 404.html consistent with AdSense rules", () => {
+    const ads = readFileSync(join(process.cwd(), "public", "ads.txt"), "utf8")
+    expect(ads).toBe("google.com, pub-6967466971667895, DIRECT, f08c47fec0942fa0\n")
+    const headers = readFileSync(join(process.cwd(), "public", "_headers"), "utf8")
+    expect(headers).toContain("/ads.txt\n  Content-Type: text/plain; charset=utf-8")
+    expect(TEMPLATE).toContain(
+      '<meta name="google-adsense-account" content="ca-pub-6967466971667895" />',
+    )
+    expect(TEMPLATE).toMatch(
+      /<script\b[^>]*adsbygoogle\.js\?client=ca-pub-6967466971667895[^>]*><\/script>/,
+    )
+    const notFound = readFileSync(join(process.cwd(), "public", "404.html"), "utf8")
+    expect(notFound).not.toMatch(/adsbygoogle|ca-pub-|google-adsense-account|3903502127/)
+    expect(MESSAGES.ja.adLabel).toBe("広告")
+    expect(MESSAGES.en.adLabel).toBe("Advertisements")
+  })
+
   it("forbids middle dots (U+00B7, U+30FB) and em dashes (U+2014) across src/, public/, README.md, and AGENTS.md", () => {
     const forbidden = /[\u00b7\u30fb\u2014]/
     const textExts = new Set([
