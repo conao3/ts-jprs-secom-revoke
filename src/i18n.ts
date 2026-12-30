@@ -220,6 +220,9 @@ export type Messages = {
   }
   stats: StatsMessages
   sources: Record<TimelineSource, string>
+  privacyLabel: string
+  privacyHref: string
+  adLabel: string
   byAuthor: string
   author: {
     writeupTitle: string
@@ -587,6 +590,9 @@ const ja: Messages = {
     nii: "NII UPKI",
     jprs: "JPRS",
   },
+  privacyLabel: "プライバシーポリシー",
+  privacyHref: "https://s.conao3.com/ja/privacy/",
+  adLabel: "広告",
   byAuthor: "by conao3",
   author: {
     writeupTitle:
@@ -982,6 +988,9 @@ const en: Messages = {
     nii: "NII UPKI",
     jprs: "JPRS",
   },
+  privacyLabel: "Privacy Policy",
+  privacyHref: "https://s.conao3.com/en/privacy/",
+  adLabel: "Advertisements",
   byAuthor: "by conao3",
   author: {
     writeupTitle:

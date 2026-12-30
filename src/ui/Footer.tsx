@@ -52,6 +52,7 @@ export function Footer({ t }: { t: Messages }) {
   const sources: ExternalLink[] = [
     { href: INCIDENT_REFERENCES.bugzillaMain, label: t.sources.main },
     { href: INCIDENT_REFERENCES.bugzillaDelayed, label: t.sources.delayed },
+    { href: t.privacyHref, label: t.privacyLabel },
     { href: "https://github.com/conao3/ts-jprs-secom-revoke", label: t.sourceLicense },
   ]
 

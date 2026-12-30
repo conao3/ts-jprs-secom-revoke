@@ -16,6 +16,8 @@ const SEO_TAG_PATTERNS = [
   /<meta\s+name="(?:description|author|twitter:[^"]+)"[^>]*>/g,
   /<meta\s+property="og:[^"]+"[^>]*>/g,
   /<link\s+rel="(?:canonical|alternate)"[^>]*>/g,
+  /<meta\s+name="google-adsense-account"[^>]*>/g,
+  /<script\b[^>]*\badsbygoogle\.js[^>]*><\/script>/g,
   /<script type="application\/ld\+json">[\s\S]*?<\/script>/g,
 ]
 
