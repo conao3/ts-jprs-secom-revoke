@@ -603,6 +603,14 @@ function DailyChart({ s, dataset }: { s: StatsMessages; dataset: SurveyDataset }
         </div>
       </div>
       {snapshots.length < 2 && <p className="hint">{s.dailyNoteFirst}</p>}
+      {snapshots.map(
+        (snap) =>
+          snap.filledFrom && (
+            <p key={snap.dateJst} className="hint">
+              {s.dailyNoteFilled(snap.dateJst, snap.filledFrom)}
+            </p>
+          ),
+      )}
       <details className="st-details">
         <summary>{s.showTable}</summary>
         <div className="table-card table-scroll" data-scroll-x="">

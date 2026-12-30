@@ -75,6 +75,7 @@ export type StatsMessages = {
   dailyLegendUnreachable: string
   dailyLatestAffected: string
   dailyNoteFirst: string
+  dailyNoteFilled: (date: string, source: string) => string
   showTable: string
   colDate: string
   colAffected: string
@@ -477,6 +478,8 @@ const ja: Messages = {
     dailyLatestAffected: "配信中",
     dailyNoteFirst:
       "初回スキャンの結果です。毎日 00:00 JST に再スキャンし、列が 1 本ずつ増えていきます。",
+    dailyNoteFilled: (date, source) =>
+      `${date} は計測が完了しなかったため、${source} の値を表示しています。`,
     showTable: "表で見る",
     colDate: "日付 (JST)",
     colAffected: "配信中",
@@ -854,6 +857,8 @@ const en: Messages = {
     dailyLatestAffected: "Affected",
     dailyNoteFirst:
       "This is the first scan. Hosts are rescanned daily at 00:00 JST and one column is added each day.",
+    dailyNoteFilled: (date, source) =>
+      `The ${date} scan did not complete, so that day shows the ${source} values.`,
     showTable: "Show as table",
     colDate: "Date (JST)",
     colAffected: "Affected",

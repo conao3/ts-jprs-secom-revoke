@@ -51,6 +51,8 @@ export type CaCountEntry = {
 export type SurveySnapshot = {
   dateJst: string
   scannedAt: string
+  /** JST date of the snapshot whose values fill this day; absent if the day was scanned. */
+  filledFrom?: string
   totals: {
     monitored: number
     reachable: number

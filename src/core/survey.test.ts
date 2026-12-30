@@ -135,6 +135,16 @@ describe("survey-snapshots.json", () => {
     expect(dates[0]).toBe(SURVEY_FIRST_DATE)
   })
 
+  it("fills a missed day with the values of a scanned day", () => {
+    for (const { dateJst, filledFrom, ...values } of DATASET.snapshots) {
+      if (filledFrom === undefined) continue
+      const source = DATASET.snapshots.find((snapshot) => snapshot.dateJst === filledFrom)
+      expect(source, dateJst).toBeDefined()
+      expect(source?.filledFrom, dateJst).toBeUndefined()
+      expect({ ...values, dateJst: filledFrom }, dateJst).toEqual(source)
+    }
+  })
+
   for (const snapshot of DATASET.snapshots) {
     describe(snapshot.dateJst, () => {
       const { totals } = snapshot
